@@ -1,9 +1,4 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "node",
-  "functions": {
-    "server.js": {
-      "includeFiles": "public/**"
-    }
-  }
+  "framework": "node"
 }
