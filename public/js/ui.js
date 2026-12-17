@@ -188,6 +188,29 @@ export function confetti(fromEl) {
 
 // ---------- dialog (confirm) ----------
 
+export function askPin({ title, message, ok = 'Set this PIN', cancel = 'Never mind' }) {
+  const dlg = document.getElementById('dialog');
+  dlg.innerHTML = String(html`<form method="dialog" class="dlg">
+      <h2 class="dlg-title">${title}</h2>
+      ${message ? html`<p>${message}</p>` : ''}
+      <label class="field"><span>Temporary PIN <small>4 to 8 numbers. Tell them this PIN.</small></span>
+        <input class="pin-input" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="8" autocomplete="new-password" required autofocus>
+      </label>
+      <div class="dlg-actions">
+        <button class="btn" value="cancel" formnovalidate>${cancel}</button>
+        <button class="btn btn-pine" value="ok">${ok}</button>
+      </div>
+    </form>`);
+  return new Promise((resolve) => {
+    dlg.addEventListener('close', () => {
+      if (dlg.returnValue !== 'ok') return resolve(null);
+      resolve(dlg.querySelector('input[name="pin"]')?.value || '');
+    }, { once: true });
+    dlg.showModal();
+    dlg.querySelector('input[name="pin"]')?.focus();
+  });
+}
+
 export function confirmDialog({ title, message, ok = 'Yes', cancel = 'Never mind', danger = false }) {
   const dlg = document.getElementById('dialog');
   dlg.innerHTML = String(html`<form method="dialog" class="dlg">

@@ -6,9 +6,10 @@ import { createApp } from '../lib/app.js';
 
 let server;
 let base;
+let store;
 
 before(async () => {
-  const store = await createStore({ memory: true });
+  store = await createStore({ memory: true });
   server = http.createServer(createApp({ store, secureCookies: false }));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -41,7 +42,7 @@ test('mom starts a family, ray and kim join with the code', async () => {
   assert.equal(created.status, 201);
   code = created.body.family.code;
   momId = created.body.me.id;
-  assert.match(code, /^[A-Z]+-\d{4}$/);
+  assert.match(code, /^[A-Z]+-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/);
 
   const lookup = await ray('GET', `/api/families/${code.toLowerCase()}`);
   assert.equal(lookup.status, 200);
@@ -197,17 +198,28 @@ test('wrong PINs lock out after five tries', async () => {
   assert.equal(locked.status, 429);
 });
 
-test('organizer PIN reset lets the person set a new PIN', async () => {
-  const notOrg = await ray('POST', `/api/members/${kimId}/reset-pin`);
+test('organizer PIN reset sets a temporary PIN only the organizer chose', async () => {
+  const notOrg = await ray('POST', `/api/members/${kimId}/reset-pin`, { pin: '2468' });
   assert.equal(notOrg.status, 403);
-  const reset = await mom('POST', `/api/members/${rayId}/reset-pin`);
-  assert.equal(reset.body.needsPin, true);
+  const missing = await mom('POST', `/api/members/${rayId}/reset-pin`, {});
+  assert.equal(missing.status, 400);
+  const reset = await mom('POST', `/api/members/${rayId}/reset-pin`, { pin: '2468' });
+  assert.equal(reset.status, 200);
+  assert.equal(reset.body.needsPin, false);
   const old = await ray('GET', '/api/overview');
   assert.equal(old.status, 401, 'old sessions are signed out');
-  const back = await ray('POST', `/api/families/${code}/login`, { memberId: rayId, pin: '9999' });
+  const guessed = await client()('POST', `/api/families/${code}/login`, { memberId: rayId, pin: '9999' });
+  assert.equal(guessed.status, 401);
+  const back = await client()('POST', `/api/families/${code}/login`, { memberId: rayId, pin: '2468' });
   assert.equal(back.status, 200);
-  const again = await client()('POST', `/api/families/${code}/login`, { memberId: rayId, pin: '9999' });
-  assert.equal(again.status, 200);
+
+  const member = store.data.members[rayId];
+  member.pinHash = null;
+  member.pinSalt = null;
+  const takeover = await client()('POST', `/api/families/${code}/login`, { memberId: rayId, pin: '1111' });
+  assert.equal(takeover.status, 401);
+  assert.match(takeover.body.error, /organizer/);
+  assert.equal(member.pinHash, null);
 });
 
 test('unauthenticated requests are turned away', async () => {

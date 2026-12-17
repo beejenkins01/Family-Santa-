@@ -1,7 +1,7 @@
 import { get, post, patch, del } from './api.js';
 import {
   html, raw, COLORS, colorOf, possessive, money, host, timeAgo, sleepsUntilChristmas, tilt,
-  icons, ornament, lights, santaHat, shieldArt, waxSeal, toast, confetti, confirmDialog,
+  icons, ornament, lights, santaHat, shieldArt, waxSeal, toast, confetti, confirmDialog, askPin,
 } from './ui.js';
 
 const app = document.getElementById('app');
@@ -234,9 +234,9 @@ function renderStart() {
 function renderJoinCode() {
   return authLayout(html`<div class="paper-card">
     <h1 class="title">Got a code?</h1>
-    <p class="sub">Whoever set up your family has a code that looks like <b>JINGLE-4821</b>.</p>
+    <p class="sub">Whoever set up your family has a code that looks like <b>JINGLE-7K3M9Q</b>. Older codes still work.</p>
     <form data-form="join-code" autocomplete="off">
-      <label class="field"><span>Family code</span><input name="code" required maxlength="20" placeholder="JINGLE-4821" autocapitalize="characters" spellcheck="false" style="font-family:var(--mono);font-weight:700;letter-spacing:.08em;text-transform:uppercase"></label>
+      <label class="field"><span>Family code</span><input name="code" required maxlength="24" placeholder="JINGLE-7K3M9Q" autocapitalize="characters" spellcheck="false" style="font-family:var(--mono);font-weight:700;letter-spacing:.08em;text-transform:uppercase"></label>
       <button class="btn btn-red btn-lg" type="submit">Find my family</button>
     </form>
   </div>`);
@@ -255,12 +255,20 @@ function renderJoin(d) {
   const picked = members.find((m) => m.id === j.memberId);
 
   if (j.mode === 'pin' && picked) {
+    if (picked.needsPin) {
+      return authLayout(html`<div class="paper-card has-orn">
+        ${ornament(picked, { size: 'xl' })}
+        <h1 class="title">Hi, ${picked.name}!</h1>
+        <p class="sub" style="margin-inline:auto">An organizer needs to set a PIN for you. Then sign in with the PIN they give you.</p>
+        <div class="form-actions" style="justify-content:center"><button class="btn btn-ghost" type="button" data-action="join-back">Not ${picked.name}?</button></div>
+      </div>`, `#/join/${encodeURIComponent(family.code)}`);
+    }
     return authLayout(html`<div class="paper-card has-orn">
       ${ornament(picked, { size: 'xl' })}
       <h1 class="title">Hi, ${picked.name}!</h1>
-      <p class="sub" style="margin-inline:auto">${picked.needsPin ? 'Your PIN was reset. Pick a new one to get back in.' : 'Pop in your PIN.'}</p>
+      <p class="sub" style="margin-inline:auto">Pop in your PIN.</p>
       <form data-form="login" style="margin-top:18px">
-        ${picked.needsPin ? pinField('New PIN', '4 to 8 numbers') : pinField('Your PIN', '', 'current-password')}
+        ${pinField('Your PIN', '', 'current-password')}
         <div class="form-actions"><button class="btn btn-red btn-lg" type="submit">Come on in</button><button class="btn btn-ghost" type="button" data-action="join-back">Not ${picked.name}?</button></div>
       </form>
     </div>`, `#/join/${encodeURIComponent(family.code)}`);
@@ -626,7 +634,7 @@ function renderFamily(d) {
             ${m.id === me.id ? html`<span class="role role-pine">you</span>` : ''}
             ${m.organizer ? html`<span class="role">organizer</span>` : ''}
             ${m.managed ? html`<span class="role">no login</span>` : ''}
-            ${m.needsPin ? html`<span class="role">PIN reset</span>` : ''}
+            ${m.needsPin ? html`<span class="role">needs a PIN</span>` : ''}
             ${rowActions(m)}
           </li>`)}
         </ul>
@@ -864,10 +872,13 @@ const actions = {
   },
   async 'reset-pin'({ id }) {
     const m = memberMap(state.data.members)[id];
-    const ok = await confirmDialog({ title: `Reset ${possessive(m.name)} PIN?`, message: `They’ll be signed out and can pick a new PIN next time they sign in. Let ${m.name} know right away!`, ok: 'Reset it' });
-    if (!ok) return;
-    await post(`/members/${id}/reset-pin`);
-    toast(`Done. Tell ${m.name} to sign in and pick a new PIN.`);
+    const pin = await askPin({
+      title: `Set a new PIN for ${m.name}`,
+      message: `They’ll be signed out. Tell ${m.name} this PIN so they can sign in. They can change it after that.`,
+    });
+    if (!pin) return;
+    await post(`/members/${id}/reset-pin`, { pin });
+    toast(`Done. Tell ${m.name} the PIN you just chose.`);
     await load();
   },
   async 'toggle-org'({ id, value }) {
