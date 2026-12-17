@@ -92,3 +92,66 @@ test('upstash store speaks the REST protocol', async () => {
   assert.equal(b.data.members.m1.name, 'Mom');
   fake.close();
 });
+
+test('upstash startup backs up the live key and never writes it', async () => {
+  const original = JSON.stringify({
+    version: 1,
+    families: {
+      fam1: { id: 'fam1', name: 'Fireside', code: 'FIRESIDE-5481', organizerIds: ['m1'] },
+      test1: { id: 'test1', name: 'Pine', code: 'PINECONE-GGLX4X', organizerIds: [] },
+    },
+    members: {
+      m1: { id: 'm1', familyId: 'fam1', name: 'Ada' },
+      t1: { id: 't1', familyId: 'test1', name: 'Test' },
+    },
+    items: {},
+    claims: {},
+    sessions: {},
+    activity: [],
+  });
+  const kv = new Map([['family-santa:db', original]]);
+  const writes = [];
+  const fake = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const c of req) body += c;
+    const [cmd, key, value] = JSON.parse(body);
+    let result = null;
+    if (cmd === 'GET') result = kv.get(key) ?? null;
+    else if (cmd === 'SET') {
+      writes.push(key);
+      kv.set(key, value);
+      result = 'OK';
+    }
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify({ result }));
+  });
+  await new Promise((r) => fake.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${fake.address().port}`;
+  try {
+    const store = await createStore({ upstashUrl: url, upstashToken: 'test-token' });
+    assert.equal(store.storage, 'upstash');
+    assert.equal(store.backup, true);
+    assert.equal(store.data.families.fam1.code, 'FIRESIDE-5481');
+    assert.equal(store.data.families.test1, undefined);
+    assert.equal(store.data.members.t1, undefined);
+    assert.equal(kv.get('family-santa:db'), original);
+    assert.equal(kv.get('family-santa:db:backup-20261216'), original);
+    assert.deepEqual(writes, ['family-santa:db:backup-20261216']);
+
+    delete store.data.families.fam1;
+    store.save();
+    await assert.rejects(store.flush(), /drops a saved family/);
+    assert.equal(kv.get('family-santa:db'), original);
+
+    store.data.families.fam1 = { id: 'fam1', name: 'Fireside', code: 'FIRESIDE-5481', organizerIds: ['m1'] };
+    store.data.members.m2 = { id: 'm2', familyId: 'fam1', name: 'Bea' };
+    store.save();
+    await store.flush();
+    const saved = JSON.parse(kv.get('family-santa:db'));
+    assert.equal(saved.families.fam1.code, 'FIRESIDE-5481');
+    assert.equal(saved.families.test1, undefined);
+    assert.equal(kv.get('family-santa:db:backup-20261216'), original);
+  } finally {
+    fake.close();
+  }
+});

@@ -35,7 +35,32 @@ function fileAdapter(dataDir) {
     }
   };
 }
-function upstashAdapter(url, token, key = "family-santa:db") {
+var DB_KEY = "family-santa:db";
+var BACKUP_KEY = "family-santa:db:backup-20261216";
+var TEST_FAMILY_CODES = /* @__PURE__ */ new Set(["PINECONE-GGLX4X", "TOFFEE-6NTJ7A", "FROSTY-ZTWFLU"]);
+function rawText(raw) {
+  if (raw == null) return null;
+  return typeof raw === "string" ? raw : JSON.stringify(raw);
+}
+function dropTestFamilies(data) {
+  const dropIds = /* @__PURE__ */ new Set();
+  for (const [id, family] of Object.entries(data.families || {})) {
+    if (family && TEST_FAMILY_CODES.has(family.code)) dropIds.add(id);
+  }
+  if (dropIds.size === 0) return;
+  for (const id of dropIds) delete data.families[id];
+  for (const bucket of ["members", "items", "claims"]) {
+    for (const [id, row] of Object.entries(data[bucket] || {})) {
+      if (dropIds.has(row?.familyId)) delete data[bucket][id];
+    }
+  }
+  if (Array.isArray(data.activity)) {
+    data.activity = data.activity.filter((row) => !dropIds.has(row?.familyId));
+  }
+}
+function upstashAdapter(url, token, key = DB_KEY) {
+  let protectedFamilyIds = /* @__PURE__ */ new Set();
+  let backup = false;
   async function command(args) {
     let res;
     try {
@@ -61,11 +86,40 @@ function upstashAdapter(url, token, key = "family-santa:db") {
   }
   return {
     kind: "upstash redis",
+    get backup() {
+      return backup;
+    },
+    protect(ids) {
+      protectedFamilyIds = new Set(ids);
+    },
     async load() {
       const raw = await command(["GET", key]);
-      return raw ? JSON.parse(raw) : null;
+      const existingBackup = await command(["GET", BACKUP_KEY]);
+      const text2 = rawText(raw);
+      if (existingBackup == null && text2 != null) {
+        await command(["SET", BACKUP_KEY, text2]);
+        backup = true;
+      } else if (existingBackup != null) {
+        backup = true;
+      }
+      return text2 ? JSON.parse(text2) : null;
     },
     async save(json) {
+      let next;
+      try {
+        next = JSON.parse(json);
+      } catch {
+        const err = new Error("Refusing to write a workshop document that is not JSON.");
+        err.refused = true;
+        throw err;
+      }
+      for (const id of protectedFamilyIds) {
+        if (!next.families?.[id]) {
+          const err = new Error("Refusing to replace the shared workshop with a copy that drops a saved family.");
+          err.refused = true;
+          throw err;
+        }
+      }
       await command(["SET", key, json]);
     }
   };
@@ -85,35 +139,67 @@ function memoryAdapter() {
 function trimmed(value) {
   return typeof value === "string" ? value.trim() : "";
 }
-async function createStore({ dataDir = "./data", upstashUrl: upstashUrl2, upstashToken: upstashToken2, memory = false, debounceMs = 150 } = {}) {
+var SHARED_UPSTASH_HOST = "singular-loon-181370.upstash.io";
+function upstashHostMatches(url) {
+  try {
+    return new URL(url).host === SHARED_UPSTASH_HOST;
+  } catch {
+    return false;
+  }
+}
+async function createStore({
+  dataDir = "./data",
+  upstashUrl: upstashUrl2,
+  upstashToken: upstashToken2,
+  memory = false,
+  readOnly = false,
+  debounceMs = 150
+} = {}) {
   const url = trimmed(upstashUrl2);
   const token = trimmed(upstashToken2);
-  if (url && !token || !url && token) {
+  if (!memory && (url && !token || !url && token)) {
     throw new Error(
       "Set both UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN, or leave both unset to keep the local JSON file. Refusing to start with only one of them set."
     );
   }
-  const adapter = memory ? memoryAdapter() : url ? upstashAdapter(url.replace(/\/+$/, ""), token) : fileAdapter(dataDir);
+  const writable = !readOnly;
+  const adapter = !writable || memory ? memoryAdapter() : url ? upstashAdapter(url.replace(/\/+$/, ""), token) : fileAdapter(dataDir);
   const data = { ...emptyDb(), ...await adapter.load() || {} };
+  dropTestFamilies(data);
+  adapter.protect?.(Object.keys(data.families || {}));
   let timer = null;
   let dirty = false;
   let writing = Promise.resolve();
   function flush() {
     clearTimeout(timer);
     timer = null;
-    if (!dirty) return writing;
+    if (!dirty || !writable) return writing;
     dirty = false;
     const snapshot = JSON.stringify(data);
+    let refused = null;
     writing = writing.then(() => adapter.save(snapshot)).catch((err) => {
+      if (err.refused) {
+        dirty = false;
+        refused = err;
+        return;
+      }
       console.error("[store] save failed, will retry on next change:", err.message);
       dirty = true;
     });
-    return writing;
+    return writing.then(() => {
+      if (refused) throw refused;
+    });
   }
+  const storage = adapter.kind === "upstash redis" ? "upstash" : adapter.kind === "memory" ? "memory" : "file";
   return {
     kind: adapter.kind,
+    storage,
+    writable,
+    backup: adapter.backup === true,
+    sharedHost: Boolean(url) && upstashHostMatches(url),
     data,
     save() {
+      if (!writable) return;
       dirty = true;
       if (!timer) timer = setTimeout(flush, debounceMs);
     },
@@ -1331,6 +1417,18 @@ function createApp({ store: store2, secureCookies, limits: limits2 } = {}) {
   };
   route("GET", "/api/session", ({ viewer }) => viewer ? bootstrap(viewer) : { me: null }, { auth: false });
   route(
+    "GET",
+    "/api/health",
+    () => ({
+      storage: store2.storage === "upstash" ? "upstash" : store2.storage === "file" ? "file" : "memory",
+      sharedHost: store2.sharedHost === true,
+      backup: store2.backup === true,
+      detail: store2.detail || "ok",
+      ...store2.upstashStatus ? { upstashStatus: store2.upstashStatus } : {}
+    }),
+    { auth: false }
+  );
+  route(
     "POST",
     "/api/families",
     async ({ body, req }) => {
@@ -1746,6 +1844,9 @@ function createApp({ store: store2, secureCookies, limits: limits2 } = {}) {
         return send(res, 500, { error: "Something broke." });
       }
     }
+    if (store2.writable === false && req.method !== "GET" && req.method !== "HEAD") {
+      return send(res, 503, { error: "The workshop is not connected to its shared database yet." });
+    }
     const match = routes.map((r) => ({ r, m: r.method === req.method && pathname.match(r.re) })).find((x) => x.m);
     if (!match) return send(res, 404, { error: "No such page in the workshop." });
     try {
@@ -1773,33 +1874,50 @@ var PORT = Number(process.env.PORT) || 3e3;
 var HOST = process.env.HOST || "0.0.0.0";
 var upstashUrl = (process.env.UPSTASH_REDIS_REST_URL || "").trim();
 var upstashToken = (process.env.UPSTASH_REDIS_REST_TOKEN || "").trim();
-var published = (process.env.CURSOR_APP_ID || "").trim() !== "";
+var published = (process.env.CURSOR_APP_ID || "").trim() !== "" || process.env.NODE_ENV === "production";
 if (process.env.RENDER === "true" && (!upstashUrl || !upstashToken)) {
   console.error(
     "[family-santa] Running on Render without Upstash. The free disk is wiped when the service restarts or spins down, so the wish list would disappear. Set both UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN."
   );
   process.exit(1);
 }
-var memoryUntilUpstash = published && !upstashUrl && !upstashToken;
-if (memoryUntilUpstash) {
-  console.warn(
-    "[family-santa] Published without Upstash. This host drops local files on restart, so wishes stay in memory until then. Set both UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN to keep the list."
+if (upstashUrl) {
+  console.log(
+    upstashHostMatches(upstashUrl) ? "[family-santa] Upstash REST host matches the shared database." : "[family-santa] Upstash REST host does not match the shared database."
   );
 }
-var store;
-try {
-  store = await createStore({
-    dataDir: process.env.DATA_DIR || "./data",
-    upstashUrl,
-    upstashToken,
-    memory: memoryUntilUpstash
-  });
-} catch (err) {
-  console.error(`[family-santa] ${err.message}`);
-  console.error("[family-santa] Opening with memory so the site can load. Wishes are not saved until Upstash answers.");
-  store = await createStore({ memory: true });
+function upstashFailure(err) {
+  const status = Number(String(err?.message || "").match(/Upstash (\d+):/)?.[1] || 0);
+  return status ? { detail: "rejected", upstashStatus: status } : { detail: "unreachable" };
 }
-var limits = createLimits({ upstashUrl, upstashToken });
+var store;
+var secretsMissing = !upstashUrl || !upstashToken;
+if (published && secretsMissing) {
+  console.error(
+    "[family-santa] Production is missing UPSTASH_REDIS_REST_URL or UPSTASH_REDIS_REST_TOKEN. Refusing to keep wishes in memory. Writes return 503."
+  );
+  store = await createStore({ memory: true, readOnly: true });
+  store.detail = "missing";
+} else {
+  try {
+    store = await createStore({
+      dataDir: process.env.DATA_DIR || "./data",
+      upstashUrl,
+      upstashToken
+    });
+    store.detail = "ok";
+  } catch (err) {
+    const failure = upstashFailure(err);
+    console.error(
+      failure.upstashStatus ? `[family-santa] Upstash rejected (${failure.upstashStatus}). Refusing to keep wishes in memory. Writes return 503.` : "[family-santa] Upstash is unreachable. Refusing to keep wishes in memory. Writes return 503."
+    );
+    store = await createStore({ memory: true, readOnly: true });
+    store.detail = failure.detail;
+    if (failure.upstashStatus) store.upstashStatus = failure.upstashStatus;
+  }
+}
+store.sharedHost = upstashHostMatches(upstashUrl);
+var limits = createLimits(store.storage === "upstash" ? { upstashUrl, upstashToken } : {});
 var server = http.createServer(createApp({ store, limits }));
 server.on("error", (err) => {
   console.error(`[family-santa] ${err.message}`);

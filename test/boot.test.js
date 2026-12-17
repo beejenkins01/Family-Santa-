@@ -112,6 +112,7 @@ test('file fallback serves the workshop and keeps it across a restart', async ()
     UPSTASH_REDIS_REST_TOKEN: '',
     RENDER: '',
     CURSOR_APP_ID: '',
+    NODE_ENV: '',
   };
   const base = `http://127.0.0.1:${port}`;
 
@@ -200,6 +201,15 @@ test('a published app without Upstash stays up in memory', async () => {
     const res = await fetch(`http://127.0.0.1:${port}/api/session`);
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), { me: null });
+    const health = await fetch(`http://127.0.0.1:${port}/api/health`);
+    assert.equal(health.status, 200);
+    assert.deepEqual(await health.json(), { storage: 'memory', sharedHost: false, backup: false, detail: 'missing' });
+    const blocked = await fetch(`http://127.0.0.1:${port}/api/families`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ familyName: 'Nope', name: 'Mom', pin: '1225' }),
+    });
+    assert.equal(blocked.status, 503);
     assert.deepEqual(await fs.readdir(dataDir), []);
   } finally {
     running.child.kill('SIGKILL');
@@ -245,6 +255,7 @@ test('the home page loads when the public folder is not on disk', async () => {
       UPSTASH_REDIS_REST_TOKEN: '',
       RENDER: '',
       CURSOR_APP_ID: '',
+      NODE_ENV: '',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -292,12 +303,27 @@ test('a published app still opens when Upstash rejects the token', async () => {
   try {
     await started(running.child, running.output);
     assert.match(running.output(), /Storage: memory/);
+    assert.match(running.output(), /Writes return 503/);
     const home = await fetch(`http://127.0.0.1:${port}/`);
     assert.equal(home.status, 200);
     assert.match(await home.text(), /Family Santa/);
     const session = await fetch(`http://127.0.0.1:${port}/api/session`);
     assert.equal(session.status, 200);
     assert.deepEqual(await session.json(), { me: null });
+    const health = await fetch(`http://127.0.0.1:${port}/api/health`);
+    assert.deepEqual(await health.json(), {
+      storage: 'memory',
+      sharedHost: false,
+      backup: false,
+      detail: 'rejected',
+      upstashStatus: 401,
+    });
+    const blocked = await fetch(`http://127.0.0.1:${port}/api/families`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ familyName: 'Nope', name: 'Mom', pin: '1225' }),
+    });
+    assert.equal(blocked.status, 503);
   } finally {
     running.child.kill('SIGKILL');
     fake.close();
@@ -319,17 +345,93 @@ test('rejected Upstash credentials do not write a file and the site still opens'
     DATA_DIR: dataDir,
     RENDER: '',
     CURSOR_APP_ID: '',
+    NODE_ENV: '',
     UPSTASH_REDIS_REST_URL: `http://127.0.0.1:${fake.address().port}`,
     UPSTASH_REDIS_REST_TOKEN: 'not-a-real-token',
   });
   try {
     await started(running.child, running.output);
-    assert.match(running.output(), /Upstash 401: WRONGPASS invalid token/);
+    assert.match(running.output(), /Upstash rejected \(401\)/);
     assert.match(running.output(), /Storage: memory/);
+    assert.match(running.output(), /Writes return 503/);
     const home = await fetch(`http://127.0.0.1:${port}/`);
     assert.equal(home.status, 200);
     assert.match(await home.text(), /Family Santa/);
+    const blocked = await fetch(`http://127.0.0.1:${port}/api/families`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ familyName: 'Nope', name: 'Mom', pin: '1225' }),
+    });
+    assert.equal(blocked.status, 503);
     assert.deepEqual(await fs.readdir(dataDir), []);
+  } finally {
+    running.child.kill('SIGKILL');
+    fake.close();
+    await fs.rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('a published server loads FIRESIDE from Upstash and leaves the live key untouched', async () => {
+  const original = JSON.stringify({
+    version: 1,
+    families: {
+      fam1: { id: 'fam1', name: 'Fireside', code: 'FIRESIDE-5481', organizerIds: ['m1'] },
+      test1: { id: 'test1', name: 'Toffee', code: 'TOFFEE-6NTJ7A', organizerIds: [] },
+    },
+    members: { m1: { id: 'm1', familyId: 'fam1', name: 'Ada', color: 'pine', managed: false, pinHash: 'x' } },
+    items: {},
+    claims: {},
+    sessions: {},
+    activity: [],
+  });
+  const kv = new Map([['family-santa:db', original]]);
+  const fake = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const c of req) body += c;
+    const args = JSON.parse(body);
+    const [cmd, key, value] = args;
+    let result = null;
+    if (cmd === 'GET') result = kv.get(key) ?? null;
+    else if (cmd === 'SET') {
+      kv.set(key, value);
+      result = 'OK';
+    } else if (cmd === 'INCR') {
+      const n = Number(kv.get(key) || 0) + 1;
+      kv.set(key, String(n));
+      result = n;
+    } else if (cmd === 'EXPIRE' || cmd === 'DEL') result = 1;
+    else if (cmd === 'TTL') result = 60;
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify({ result }));
+  });
+  await new Promise((r) => fake.listen(0, '127.0.0.1', r));
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'family-santa-'));
+  const port = await freePort();
+  const running = spawnServer({
+    PORT: String(port),
+    HOST: '127.0.0.1',
+    DATA_DIR: dataDir,
+    RENDER: '',
+    CURSOR_APP_ID: 'app_test',
+    UPSTASH_REDIS_REST_URL: `http://127.0.0.1:${fake.address().port}`,
+    UPSTASH_REDIS_REST_TOKEN: 'test-token',
+  });
+  try {
+    await started(running.child, running.output);
+    assert.match(running.output(), /Storage: upstash redis/);
+    assert.match(running.output(), /does not match the shared database/);
+    assert.doesNotMatch(running.output(), /test-token/);
+    const health = await fetch(`http://127.0.0.1:${port}/api/health`);
+    assert.equal(health.status, 200);
+    assert.deepEqual(await health.json(), { storage: 'upstash', sharedHost: false, backup: true, detail: 'ok' });
+    const found = await fetch(`http://127.0.0.1:${port}/api/families/FIRESIDE-5481`);
+    assert.equal(found.status, 200);
+    const body = await found.json();
+    assert.equal(body.family.code, 'FIRESIDE-5481');
+    assert.equal(body.family.name, 'Fireside');
+    assert.equal(kv.get('family-santa:db'), original);
+    assert.equal(kv.get('family-santa:db:backup-20261216'), original);
+    assert.equal((await fs.readdir(dataDir)).includes('family-santa.json'), false);
   } finally {
     running.child.kill('SIGKILL');
     fake.close();
