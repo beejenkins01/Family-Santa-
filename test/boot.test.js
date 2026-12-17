@@ -228,6 +228,48 @@ test('Render without Upstash exits before listening', async () => {
   }
 });
 
+test('the home page loads when the public folder is not on disk', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'family-santa-pack-'));
+  await fs.cp(path.join(root, 'server.js'), path.join(dir, 'server.js'));
+  await fs.cp(path.join(root, 'lib'), path.join(dir, 'lib'), { recursive: true });
+  await fs.cp(path.join(root, 'package.json'), path.join(dir, 'package.json'));
+  const port = await freePort();
+  const child = spawn(process.execPath, ['server.js'], {
+    cwd: dir,
+    env: {
+      ...process.env,
+      PORT: String(port),
+      HOST: '127.0.0.1',
+      DATA_DIR: path.join(dir, 'data'),
+      UPSTASH_REDIS_REST_URL: '',
+      UPSTASH_REDIS_REST_TOKEN: '',
+      RENDER: '',
+      CURSOR_APP_ID: '',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let out = '';
+  child.stdout.on('data', (d) => {
+    out += d;
+  });
+  child.stderr.on('data', (d) => {
+    out += d;
+  });
+  try {
+    await started(child, () => out);
+    const home = await fetch(`http://127.0.0.1:${port}/`);
+    assert.equal(home.status, 200);
+    assert.match(await home.text(), /Family Santa/);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/css/styles.css`)).status, 200);
+    const session = await fetch(`http://127.0.0.1:${port}/api/session`);
+    assert.equal(session.status, 200);
+    assert.deepEqual(await session.json(), { me: null });
+  } finally {
+    child.kill('SIGKILL');
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('wrong Upstash credentials exit before listening and do not write a file', async () => {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'family-santa-'));
   const fake = http.createServer((req, res) => {

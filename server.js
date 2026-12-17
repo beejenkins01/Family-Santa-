@@ -45,6 +45,9 @@ try {
 
 const limits = createLimits({ upstashUrl, upstashToken });
 const server = http.createServer(createApp({ store, limits }));
+server.on('error', (err) => {
+  console.error(`[family-santa] ${err.message}`);
+});
 server.listen(PORT, HOST, () => {
   console.log(`Family Santa is open for business at http://localhost:${PORT}`);
   console.log(`Storage: ${store.kind}`);
