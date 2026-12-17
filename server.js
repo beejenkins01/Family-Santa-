@@ -700,268 +700,264 @@ html { -webkit-text-size-adjust: 10`,
   ].join(""),
   "/js/app.js": [
     "import { get, post, patch, del } from './api.js';\nimport {\n  html, raw, COLORS, colorOf, possessive, money, host, timeAgo, sleepsUntilChristmas, tilt,\n  icons, ornament, lights, santaHat, shieldArt, w",
-    "axSeal, toast, confetti, confirmDialog,\n} from './ui.js';\n\nconst app = document.getElementById('app');\n\nconst WANT = { 1: 'Nice to have', 2: 'Would love', 3: 'Santa, please!' };\nconst STATUS = { dibs:",
-    " 'Called dibs', bought: 'Bought', wrapped: 'Wrapped' };\nconst STEP = { dibs: 'Dibs', bought: 'Bought', wrapped: 'Wrapped' };\nconst LAST_KEY = 'familySanta:last';\n\nconst state = {\n  session: null, // {",
-    " me, family, members }\n  route: { name: 'boot', params: {} },\n  data: null,\n  dataKey: '',\n  editing: null,\n  adding: false,\n  hideTaken: false,\n  stamped: null,\n  join: { mode: 'pick', memberId: null",
-    " },\n};\n\n// ---------- small utils ----------\n\nconst plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;\nconst randomColor = () => Object.keys(COLORS)[Math.floor(Math.random() * Object.keys(COLO",
-    "RS).length)];\n\nfunction remember(family) {\n  try { localStorage.setItem(LAST_KEY, JSON.stringify({ code: family.code, name: family.name })); } catch { /* private mode */ }\n}\nfunction recall() {\n  try ",
-    "{ return JSON.parse(localStorage.getItem(LAST_KEY) || 'null'); } catch { return null; }\n}\n\nfunction goto(hash) {\n  if (location.hash === hash || (hash === '#/' && !location.hash)) navigate();\n  else l",
-    "ocation.hash = hash;\n}\n\nfunction memberMap(members) {\n  return Object.fromEntries((members || state.session?.members || []).map((m) => [m.id, m]));\n}\n\nfunction namesOf(ids, { exclude } = {}) {\n  const",
-    " map = memberMap(state.data?.members);\n  const fallback = memberMap();\n  const names = ids.filter((id) => id !== exclude).map((id) => (map[id] || fallback[id])?.name || 'someone');\n  if (names.length ",
-    "<= 2) return names.join(' & ');\n  return `${names.slice(0, -1).join(', ')} & ${names.at(-1)}`;\n}\n\n// ---------- shared pieces ----------\n\nfunction colorPicker(selected = randomColor()) {\n  return html",
-    '`<div class="swatches" role="radiogroup" aria-label="Ornament color">\n    ${Object.entries(COLORS).map(([key, hex]) => html`<label class="swatch" style="--c:${hex}">\n      <input type="radio" name="co',
-    'lor" value="${key}" ${key === selected ? raw(\'checked\') : \'\'}>\n      <span class="swatch-ball"></span><span class="sr">${key}</span>\n    </label>`)}\n  </div>`;\n}\n\nfunction pinField(label = \'Make a PIN',
-    "', hint = '4 to 8 numbers. Keeps nosy relatives out of your account.', autocomplete = 'new-password') {\n  return html`<label class=\"field\"><span>${label} ${hint ? html`<small>${hint}</small>` : ''}</s",
-    'pan>\n    <input class="pin-input" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="8" autocomplete="${autocomplete}" required>\n  </label>`;\n}\n\nconst tagString =',
-    ' raw(`<svg class="tag-string" viewBox="0 0 34 42" aria-hidden="true"><path d="M4 39 C 1 27, 17 25, 15 15 S 25 3, 33 1" fill="none" stroke="#c63a2e" stroke-width="3" stroke-linecap="round"/></svg>`);\n\n',
-    "function tagShell(inner, { cls = '', id = 'x', outside = '', tagName = 'article', attrs = '' } = {}) {\n  return html`${raw(`<${tagName}`)} class=\"tag ${cls}\" style=\"--tilt:${tilt(id).toFixed(2)}deg\" $",
-    '{raw(attrs)}>\n    <div class="tag-shape"><div class="tag-inner">\n      <span class="tag-hole" aria-hidden="true"></span>\n      ${inner}\n    </div></div>\n    ${tagString}\n    ${outside}\n  ${raw(`</${ta',
-    'gName}>`)}`;\n}\n\nfunction wantBadge(w) {\n  return html`<span class="want want-${w}" title="${WANT[w]}">${[1, 2, 3].map((i) => (i <= w ? icons.starFill : icons.star))}<span>${WANT[w]}</span></span>`;\n}\n',
-    '\nfunction stepper(claim) {\n  return html`<div class="stepper" role="group" aria-label="Gift status">\n    ${Object.keys(STEP).map((s) => html`<button type="button" class="step ${s === claim.status ? \'o',
-    'n\' : \'\'}" data-action="status" data-id="${claim.id}" data-status="${s}" aria-pressed="${s === claim.status}">${STEP[s]}</button>`)}\n  </div>`;\n}\n\nfunction stamp(claim) {\n  const label = claim.status =',
-    "== 'dibs' ? (claim.mine ? 'My dibs!' : 'Dibs!') : STEP[claim.status];\n  const cls = [claim.mine ? 'is-mine' : '', claim.status === 'wrapped' ? 'is-wrapped' : ''].join(' ');\n  return html`<span class=\"",
-    'stamp ${cls}" aria-hidden="true">${label}</span>`;\n}\n\nfunction cane(pct) {\n  return html`<div class="cane" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="W',
-    `rapped"><span style="width:\${pct}%"></span></div>\`;
+    "axSeal, toast, confetti, confirmDialog, askPin,\n} from './ui.js';\n\nconst app = document.getElementById('app');\n\nconst WANT = { 1: 'Nice to have', 2: 'Would love', 3: 'Santa, please!' };\nconst STATUS =",
+    " { dibs: 'Called dibs', bought: 'Bought', wrapped: 'Wrapped' };\nconst STEP = { dibs: 'Dibs', bought: 'Bought', wrapped: 'Wrapped' };\nconst LAST_KEY = 'familySanta:last';\n\nconst state = {\n  session: nu",
+    "ll, // { me, family, members }\n  route: { name: 'boot', params: {} },\n  data: null,\n  dataKey: '',\n  editing: null,\n  adding: false,\n  hideTaken: false,\n  stamped: null,\n  join: { mode: 'pick', member",
+    "Id: null },\n};\n\n// ---------- small utils ----------\n\nconst plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;\nconst randomColor = () => Object.keys(COLORS)[Math.floor(Math.random() * Object.k",
+    "eys(COLORS).length)];\n\nfunction remember(family) {\n  try { localStorage.setItem(LAST_KEY, JSON.stringify({ code: family.code, name: family.name })); } catch { /* private mode */ }\n}\nfunction recall() ",
+    "{\n  try { return JSON.parse(localStorage.getItem(LAST_KEY) || 'null'); } catch { return null; }\n}\n\nfunction goto(hash) {\n  if (location.hash === hash || (hash === '#/' && !location.hash)) navigate();\n",
+    "  else location.hash = hash;\n}\n\nfunction memberMap(members) {\n  return Object.fromEntries((members || state.session?.members || []).map((m) => [m.id, m]));\n}\n\nfunction namesOf(ids, { exclude } = {}) {",
+    "\n  const map = memberMap(state.data?.members);\n  const fallback = memberMap();\n  const names = ids.filter((id) => id !== exclude).map((id) => (map[id] || fallback[id])?.name || 'someone');\n  if (names",
+    ".length <= 2) return names.join(' & ');\n  return `${names.slice(0, -1).join(', ')} & ${names.at(-1)}`;\n}\n\n// ---------- shared pieces ----------\n\nfunction colorPicker(selected = randomColor()) {\n  ret",
+    'urn html`<div class="swatches" role="radiogroup" aria-label="Ornament color">\n    ${Object.entries(COLORS).map(([key, hex]) => html`<label class="swatch" style="--c:${hex}">\n      <input type="radio" ',
+    'name="color" value="${key}" ${key === selected ? raw(\'checked\') : \'\'}>\n      <span class="swatch-ball"></span><span class="sr">${key}</span>\n    </label>`)}\n  </div>`;\n}\n\nfunction pinField(label = \'Ma',
+    "ke a PIN', hint = '4 to 8 numbers. Keeps nosy relatives out of your account.', autocomplete = 'new-password') {\n  return html`<label class=\"field\"><span>${label} ${hint ? html`<small>${hint}</small>` ",
+    ': \'\'}</span>\n    <input class="pin-input" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="8" autocomplete="${autocomplete}" required>\n  </label>`;\n}\n\nconst tag',
+    'String = raw(`<svg class="tag-string" viewBox="0 0 34 42" aria-hidden="true"><path d="M4 39 C 1 27, 17 25, 15 15 S 25 3, 33 1" fill="none" stroke="#c63a2e" stroke-width="3" stroke-linecap="round"/></s',
+    "vg>`);\n\nfunction tagShell(inner, { cls = '', id = 'x', outside = '', tagName = 'article', attrs = '' } = {}) {\n  return html`${raw(`<${tagName}`)} class=\"tag ${cls}\" style=\"--tilt:${tilt(id).toFixed(2",
+    ')}deg" ${raw(attrs)}>\n    <div class="tag-shape"><div class="tag-inner">\n      <span class="tag-hole" aria-hidden="true"></span>\n      ${inner}\n    </div></div>\n    ${tagString}\n    ${outside}\n  ${raw',
+    '(`</${tagName}>`)}`;\n}\n\nfunction wantBadge(w) {\n  return html`<span class="want want-${w}" title="${WANT[w]}">${[1, 2, 3].map((i) => (i <= w ? icons.starFill : icons.star))}<span>${WANT[w]}</span></sp',
+    'an>`;\n}\n\nfunction stepper(claim) {\n  return html`<div class="stepper" role="group" aria-label="Gift status">\n    ${Object.keys(STEP).map((s) => html`<button type="button" class="step ${s === claim.sta',
+    'tus ? \'on\' : \'\'}" data-action="status" data-id="${claim.id}" data-status="${s}" aria-pressed="${s === claim.status}">${STEP[s]}</button>`)}\n  </div>`;\n}\n\nfunction stamp(claim) {\n  const label = claim.',
+    "status === 'dibs' ? (claim.mine ? 'My dibs!' : 'Dibs!') : STEP[claim.status];\n  const cls = [claim.mine ? 'is-mine' : '', claim.status === 'wrapped' ? 'is-wrapped' : ''].join(' ');\n  return html`<span",
+    ' class="stamp ${cls}" aria-hidden="true">${label}</span>`;\n}\n\nfunction cane(pct) {\n  return html`<div class="cane" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-',
+    `label="Wrapped"><span style="width:\${pct}%"></span></div>\`;
 }
 
 function ticket(n) {
   let big = n;
   let label = 'sleeps till Christmas';
   if (n === 0) { big = 'Today!'; label = 'Merry Christmas'; }
-  else i`,
-    'f (n === 1) label = \'more sleep. It\u2019s Christmas Eve!\';\n  return html`<div class="ticket-wrap"><div class="ticket">\n    <span class="ticket-num">${big}</span>\n    <span class="ticket-label">${label}</s',
-    'pan>\n    <span class="ticket-stub">ADMIT ONE \xB7 DEC 25</span>\n  </div></div>`;\n}\n\nfunction sleighArt() {\n  return raw(`<svg viewBox="0 0 124 84" aria-hidden="true">\n    <rect x="30" y="10" width="26" h',
-    'eight="24" rx="2" fill="#1e5640" stroke="#2b1d16" stroke-width="3"/>\n    <path d="M43 10v24M30 21h26" stroke="#e0a12f" stroke-width="3.5"/>\n    <path d="M43 10c-5-8-12-6-9-1M43 10c5-8 12-6 9-1" fill="',
-    'none" stroke="#e0a12f" stroke-width="3" stroke-linecap="round"/>\n    <rect x="56" y="18" width="22" height="16" rx="2" fill="#e0a12f" stroke="#2b1d16" stroke-width="3"/>\n    <path d="M67 18v16" stroke',
-    '="#c63a2e" stroke-width="3.5"/>\n    <path d="M12 34 H 94 C 104 34, 108 27, 104 18 L 112 17 C 120 34, 110 54, 92 54 H 30 C 18 54, 12 46, 12 34 Z" fill="#c63a2e" stroke="#2b1d16" stroke-width="3" stroke',
-    '-linejoin="round"/>\n    <path d="M22 42 H 86" stroke="#fff5e3" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 7"/>\n    <path d="M32 54 V68 M82 54 V68" stroke="#2b1d16" stroke-width="3.5"/',
-    '>\n    <path d="M6 68 H 98 C 110 68, 116 61, 114 53" fill="none" stroke="#2b1d16" stroke-width="4" stroke-linecap="round"/>\n  </svg>`);\n}\n\n// ---------- shell ----------\n\nfunction shell(content, active',
-    ") {\n  const { family } = state.session;\n  const nav = [\n    ['workshop', '#/', 'Workshop', icons.tree],\n    ['mine', '#/me', 'My list', icons.list],\n    ['sleigh', '#/sleigh', 'My sleigh', icons.sleig",
-    `h],
+`,
+    '  else if (n === 1) label = \'more sleep. It\u2019s Christmas Eve!\';\n  return html`<div class="ticket-wrap"><div class="ticket">\n    <span class="ticket-num">${big}</span>\n    <span class="ticket-label">${l',
+    'abel}</span>\n    <span class="ticket-stub">ADMIT ONE \xB7 DEC 25</span>\n  </div></div>`;\n}\n\nfunction sleighArt() {\n  return raw(`<svg viewBox="0 0 124 84" aria-hidden="true">\n    <rect x="30" y="10" widt',
+    'h="26" height="24" rx="2" fill="#1e5640" stroke="#2b1d16" stroke-width="3"/>\n    <path d="M43 10v24M30 21h26" stroke="#e0a12f" stroke-width="3.5"/>\n    <path d="M43 10c-5-8-12-6-9-1M43 10c5-8 12-6 9-1',
+    '" fill="none" stroke="#e0a12f" stroke-width="3" stroke-linecap="round"/>\n    <rect x="56" y="18" width="22" height="16" rx="2" fill="#e0a12f" stroke="#2b1d16" stroke-width="3"/>\n    <path d="M67 18v16',
+    '" stroke="#c63a2e" stroke-width="3.5"/>\n    <path d="M12 34 H 94 C 104 34, 108 27, 104 18 L 112 17 C 120 34, 110 54, 92 54 H 30 C 18 54, 12 46, 12 34 Z" fill="#c63a2e" stroke="#2b1d16" stroke-width="3',
+    '" stroke-linejoin="round"/>\n    <path d="M22 42 H 86" stroke="#fff5e3" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 7"/>\n    <path d="M32 54 V68 M82 54 V68" stroke="#2b1d16" stroke-widt',
+    'h="3.5"/>\n    <path d="M6 68 H 98 C 110 68, 116 61, 114 53" fill="none" stroke="#2b1d16" stroke-width="4" stroke-linecap="round"/>\n  </svg>`);\n}\n\n// ---------- shell ----------\n\nfunction shell(content',
+    ", active) {\n  const { family } = state.session;\n  const nav = [\n    ['workshop', '#/', 'Workshop', icons.tree],\n    ['mine', '#/me', 'My list', icons.list],\n    ['sleigh', '#/sleigh', 'My sleigh', ico",
+    `ns.sleigh],
     ['family', '#/family', 'Family', icons.people],
   ];
   return html\`<div class="shell">
     \${lights(48)}
     <header class="topbar">
       <a class="brand" href="#/">Family Santa</a>
-      <sp`,
-    'an class="fam-name" title="${family.name}">${family.name}</span>\n      <nav class="nav" aria-label="Main">\n        ${nav.map(([key, href, label, ico]) => html`<a class="nav-link ${active === key ? \'is',
-    `-on' : ''}" href="\${href}" \${active === key ? raw('aria-current="page"') : ''}>\${ico}<span>\${label}</span></a>\`)}
+ `,
+    '     <span class="fam-name" title="${family.name}">${family.name}</span>\n      <nav class="nav" aria-label="Main">\n        ${nav.map(([key, href, label, ico]) => html`<a class="nav-link ${active === k',
+    `ey ? 'is-on' : ''}" href="\${href}" \${active === key ? raw('aria-current="page"') : ''}>\${ico}<span>\${label}</span></a>\`)}
       </nav>
     </header>
     <main class="page" id="main">\${content}</main>
-    <foo`,
-    'ter class="foot">Family Santa \xB7 made with too much cocoa</footer>\n  </div>`;\n}\n\n// ============================================================\n// Views\n// ============================================',
-    '================\n\nfunction renderLanding() {\n  const last = recall();\n  const flakes = Array.from({ length: 46 }, (_, i) => {\n    const s = 2 + ((i * 7) % 5);\n    return html`<i class="flake" style="l',
-    'eft:${(i * 37) % 100}%;--s:${s}px;--t:${9 + ((i * 13) % 9)}s;--d:-${(i * 1.7) % 14}s;--sway:${(i % 2 ? 1 : -1) * (10 + (i % 5) * 6)}px;opacity:${0.35 + (s / 10)}"></i>`;\n  });\n  const demo = [\n    tag',
-    'Shell(html`<p class="kicker">To: Dad</p><h3 class="tag-title">Pizza stone</h3><div class="tag-meta">${wantBadge(3)}<span class="chip chip-price">~$45</span></div><p class="claim-who">Called by <b>Aunt',
-    ` Kim</b></p>\`,
+`,
+    '    <footer class="foot">Family Santa \xB7 made with too much cocoa</footer>\n  </div>`;\n}\n\n// ============================================================\n// Views\n// ====================================',
+    '========================\n\nfunction renderLanding() {\n  const last = recall();\n  const flakes = Array.from({ length: 46 }, (_, i) => {\n    const s = 2 + ((i * 7) % 5);\n    return html`<i class="flake" ',
+    'style="left:${(i * 37) % 100}%;--s:${s}px;--t:${9 + ((i * 13) % 9)}s;--d:-${(i * 1.7) % 14}s;--sway:${(i % 2 ? 1 : -1) * (10 + (i % 5) * 6)}px;opacity:${0.35 + (s / 10)}"></i>`;\n  });\n  const demo = [',
+    '\n    tagShell(html`<p class="kicker">To: Dad</p><h3 class="tag-title">Pizza stone</h3><div class="tag-meta">${wantBadge(3)}<span class="chip chip-price">~$45</span></div><p class="claim-who">Called by',
+    ` <b>Aunt Kim</b></p>\`,
       { id: 'demo-a', cls: 'is-taken', outside: stamp({ status: 'dibs', mine: false }) }),
-    tagShell(html\`<p class="kicker">To: Grandma</p><h3 class="tag-title">Bird puzzle</h3><div `,
-    `class="tag-meta">\${wantBadge(2)}<span class="chip chip-price">~$22</span></div><p class="claim-who"><b>You</b> + <b>Ray</b> split it</p>\`,
-      { id: 'demo-b', cls: 'is-taken is-mine', outside: stamp`,
-    '({ status: \'bought\', mine: true }) }),\n    tagShell(html`<p class="kicker">To: You</p><h3 class="tag-title">Fuzzy slippers, size 9</h3><div class="tag-meta">${wantBadge(3)}</div><p class="tag-notes">I',
-    `s anyone getting these? No clue!</p>\`,
+    tagShell(html\`<p class="kicker">To: Grandma</p><h3 class="tag-title">Bird puzzle</`,
+    `h3><div class="tag-meta">\${wantBadge(2)}<span class="chip chip-price">~$22</span></div><p class="claim-who"><b>You</b> + <b>Ray</b> split it</p>\`,
+      { id: 'demo-b', cls: 'is-taken is-mine', outsid`,
+    'e: stamp({ status: \'bought\', mine: true }) }),\n    tagShell(html`<p class="kicker">To: You</p><h3 class="tag-title">Fuzzy slippers, size 9</h3><div class="tag-meta">${wantBadge(3)}</div><p class="tag-',
+    `notes">Is anyone getting these? No clue!</p>\`,
       { id: 'demo-c', cls: 'is-own', outside: waxSeal() }),
   ];
   return html\`<div class="landing">
     <section class="night">
       \${lights(50)}
-      <div c`,
-    'lass="snow" aria-hidden="true">${flakes}</div>\n      <header class="hero">\n        <div class="hero-copy">\n          <p class="kicker">For families who keep buying the same air fryer</p>\n          <h1',
-    ' class="logo-xl" aria-label="Family Santa">${santaHat()}<span class="logo-word">Family</span><span class="logo-word">Santa</span></h1>\n          <p class="tagline">The wish list that keeps a secret.</',
-    'p>\n          <p class="lede">Everyone posts their Christmas list. Everyone else quietly calls dibs on what they\u2019re buying. You can see what\u2019s taken on every list, <em>except your own</em>.</p>\n       ',
-    '   <div class="cta-row">\n            <a class="btn btn-red btn-lg" href="#/start">Start our family</a>\n            <a class="btn btn-lg" href="#/join">I have a family code</a>\n          </div>\n       ',
-    '   ${last ? html`<a class="welcome-back" href="#/join/${encodeURIComponent(last.code)}">Welcome back! Hop into ${last.name} \u2192</a>` : \'\'}\n        </div>\n        <div class="hero-art" aria-hidden="true"',
-    '>${demo}</div>\n      </header>\n    </section>\n\n    <section class="how">\n      <div class="how-head">\n        <h2 class="section-title">Here\u2019s the trick</h2>\n        <p class="sub" style="margin-inlin',
-    'e:auto">Three rules. No spreadsheets, no group-chat detective work.</p>\n      </div>\n      <div class="how-grid">\n        <article class="how-step"><span class="how-num">1</span><h3>Write your list</h',
-    '3><p>Add what you\u2019re hoping for, with links, sizes, and the exact shade of green. Be picky. It helps.</p></article>\n        <article class="how-step"><span class="how-num">2</span><h3>Call dibs</h3><p',
-    '>Find something on someone\u2019s list and stamp it. Everyone else sees it\u2019s taken, so nobody doubles up.</p></article>\n        <article class="how-step"><span class="how-num">3</span><h3>Stay surprised</h',
-    '3><p>Your own list never shows what\u2019s been claimed. No hints and no peeking. Santa\u2019s rules.</p></article>\n      </div>\n      <div class="how-rogue">${icons.gift}<p><b>Going off-list?</b> Log a surpris',
-    'e gift for anyone and the rest of the family will see you\u2019ve got it covered. They won\u2019t.</p></div>\n    </section>\n    <footer class="foot">Family Santa \xB7 made with too much cocoa \xB7 no elves were harme',
-    'd</footer>\n  </div>`;\n}\n\nfunction authLayout(content, back = \'#/\') {\n  return html`<div class="auth-page">\n    ${lights(40)}\n    <div class="auth-wrap">\n      <a class="mini-brand" href="#/">Family Sa',
-    'nta</a><br>\n      <a class="back" href="${back}">${icons.back} Back</a>\n      ${content}\n    </div>\n  </div>`;\n}\n\nfunction renderStart() {\n  return authLayout(html`<div class="paper-card">\n    <h1 cla',
-    'ss="title">Open a family workshop</h1>\n    <p class="sub">You\u2019ll get a family code to drop in the group chat. Takes about a minute.</p>\n    <form data-form="create" autocomplete="off">\n      <label cl',
-    'ass="field"><span>Family name</span><input name="familyName" required maxlength="60" placeholder="The Jenkins Crew"></label>\n      <label class="field"><span>Your name</span><input name="name" require',
-    'd maxlength="40" placeholder="What the family calls you" autocomplete="given-name"></label>\n      <fieldset class="field"><legend>Pick your ornament</legend>${colorPicker()}</fieldset>\n      ${pinFiel',
-    'd()}\n      <button class="btn btn-red btn-lg" type="submit">Open the workshop</button>\n    </form>\n  </div>`);\n}\n\nfunction renderJoinCode() {\n  return authLayout(html`<div class="paper-card">\n    <h1 ',
-    'class="title">Got a code?</h1>\n    <p class="sub">Whoever set up your family has a code that looks like <b>JINGLE-7K3M9Q</b>. Older codes still work.</p>\n    <form data-form="join-code" autocomplete="',
-    'off">\n      <label class="field"><span>Family code</span><input name="code" required maxlength="24" placeholder="JINGLE-7K3M9Q" autocapitalize="characters" spellcheck="false" style="font-family:var(--',
-    'mono);font-weight:700;letter-spacing:.08em;text-transform:uppercase"></label>\n      <button class="btn btn-red btn-lg" type="submit">Find my family</button>\n    </form>\n  </div>`);\n}\n\nfunction renderJ',
-    'oin(d) {\n  if (d.error) {\n    return authLayout(html`<div class="paper-card center">\n      <h1 class="title">Hmm, no luck</h1>\n      <p class="sub" style="margin-inline:auto">${d.error}</p>\n      <div',
-    ` class="btn-row" style="justify-content:center"><a class="btn btn-red" href="#/join">Try another code</a></div>
+    `,
+    '  <div class="snow" aria-hidden="true">${flakes}</div>\n      <header class="hero">\n        <div class="hero-copy">\n          <p class="kicker">For families who keep buying the same air fryer</p>\n     ',
+    '     <h1 class="logo-xl" aria-label="Family Santa">${santaHat()}<span class="logo-word">Family</span><span class="logo-word">Santa</span></h1>\n          <p class="tagline">The wish list that keeps a s',
+    'ecret.</p>\n          <p class="lede">Everyone posts their Christmas list. Everyone else quietly calls dibs on what they\u2019re buying. You can see what\u2019s taken on every list, <em>except your own</em>.</p>',
+    '\n          <div class="cta-row">\n            <a class="btn btn-red btn-lg" href="#/start">Start our family</a>\n            <a class="btn btn-lg" href="#/join">I have a family code</a>\n          </div>',
+    '\n          ${last ? html`<a class="welcome-back" href="#/join/${encodeURIComponent(last.code)}">Welcome back! Hop into ${last.name} \u2192</a>` : \'\'}\n        </div>\n        <div class="hero-art" aria-hidde',
+    'n="true">${demo}</div>\n      </header>\n    </section>\n\n    <section class="how">\n      <div class="how-head">\n        <h2 class="section-title">Here\u2019s the trick</h2>\n        <p class="sub" style="marg',
+    'in-inline:auto">Three rules. No spreadsheets, no group-chat detective work.</p>\n      </div>\n      <div class="how-grid">\n        <article class="how-step"><span class="how-num">1</span><h3>Write your',
+    ' list</h3><p>Add what you\u2019re hoping for, with links, sizes, and the exact shade of green. Be picky. It helps.</p></article>\n        <article class="how-step"><span class="how-num">2</span><h3>Call dib',
+    's</h3><p>Find something on someone\u2019s list and stamp it. Everyone else sees it\u2019s taken, so nobody doubles up.</p></article>\n        <article class="how-step"><span class="how-num">3</span><h3>Stay surp',
+    'rised</h3><p>Your own list never shows what\u2019s been claimed. No hints and no peeking. Santa\u2019s rules.</p></article>\n      </div>\n      <div class="how-rogue">${icons.gift}<p><b>Going off-list?</b> Log a',
+    ' surprise gift for anyone and the rest of the family will see you\u2019ve got it covered. They won\u2019t.</p></div>\n    </section>\n    <footer class="foot">Family Santa \xB7 made with too much cocoa \xB7 no elves we',
+    're harmed</footer>\n  </div>`;\n}\n\nfunction authLayout(content, back = \'#/\') {\n  return html`<div class="auth-page">\n    ${lights(40)}\n    <div class="auth-wrap">\n      <a class="mini-brand" href="#/">F',
+    'amily Santa</a><br>\n      <a class="back" href="${back}">${icons.back} Back</a>\n      ${content}\n    </div>\n  </div>`;\n}\n\nfunction renderStart() {\n  return authLayout(html`<div class="paper-card">\n   ',
+    ' <h1 class="title">Open a family workshop</h1>\n    <p class="sub">You\u2019ll get a family code to drop in the group chat. Takes about a minute.</p>\n    <form data-form="create" autocomplete="off">\n      <',
+    'label class="field"><span>Family name</span><input name="familyName" required maxlength="60" placeholder="The Jenkins Crew"></label>\n      <label class="field"><span>Your name</span><input name="name"',
+    ' required maxlength="40" placeholder="What the family calls you" autocomplete="given-name"></label>\n      <fieldset class="field"><legend>Pick your ornament</legend>${colorPicker()}</fieldset>\n      $',
+    '{pinField()}\n      <button class="btn btn-red btn-lg" type="submit">Open the workshop</button>\n    </form>\n  </div>`);\n}\n\nfunction renderJoinCode() {\n  return authLayout(html`<div class="paper-card">\n',
+    '    <h1 class="title">Got a code?</h1>\n    <p class="sub">Whoever set up your family has a code that looks like <b>JINGLE-7K3M9Q</b>. Older codes still work.</p>\n    <form data-form="join-code" autoco',
+    'mplete="off">\n      <label class="field"><span>Family code</span><input name="code" required maxlength="24" placeholder="JINGLE-7K3M9Q" autocapitalize="characters" spellcheck="false" style="font-famil',
+    'y:var(--mono);font-weight:700;letter-spacing:.08em;text-transform:uppercase"></label>\n      <button class="btn btn-red btn-lg" type="submit">Find my family</button>\n    </form>\n  </div>`);\n}\n\nfunction',
+    ' renderJoin(d) {\n  if (d.error) {\n    return authLayout(html`<div class="paper-card center">\n      <h1 class="title">Hmm, no luck</h1>\n      <p class="sub" style="margin-inline:auto">${d.error}</p>\n  ',
+    `    <div class="btn-row" style="justify-content:center"><a class="btn btn-red" href="#/join">Try another code</a></div>
     </div>\`, '#/join');
   }
   const { family, members } = d;
-  const j = state.join;
-  c`,
-    "onst picked = members.find((m) => m.id === j.memberId);\n\n  if (j.mode === 'pin' && picked) {\n    return authLayout(html`<div class=\"paper-card has-orn\">\n      ${ornament(picked, { size: 'xl' })}\n     ",
-    ` <h1 class="title">Hi, \${picked.name}!</h1>
-      <p class="sub" style="margin-inline:auto">\${picked.needsPin ? 'Your PIN was reset. Pick a new one to get back in.' : 'Pop in your PIN.'}</p>
-      <fo`,
-    `rm data-form="login" style="margin-top:18px">
-        \${picked.needsPin ? pinField('New PIN', '4 to 8 numbers') : pinField('Your PIN', '', 'current-password')}
-        <div class="form-actions"><butto`,
-    'n class="btn btn-red btn-lg" type="submit">Come on in</button><button class="btn btn-ghost" type="button" data-action="join-back">Not ${picked.name}?</button></div>\n      </form>\n    </div>`, `#/join/',
-    '${encodeURIComponent(family.code)}`);\n  }\n\n  if (j.mode === \'new\' || !members.length) {\n    return authLayout(html`<div class="paper-card">\n      <p class="kicker">Joining ${family.name}</p>\n      <h1',
-    ' class="title">Pull up a chair</h1>\n      <p class="sub">Tell the family who you are.</p>\n      <form data-form="join" autocomplete="off">\n        <label class="field"><span>Your name</span><input nam',
-    'e="name" required maxlength="40" placeholder="What the family calls you" autocomplete="given-name"></label>\n        <fieldset class="field"><legend>Pick your ornament</legend>${colorPicker()}</fieldse',
-    't>\n        ${pinField()}\n        <div class="form-actions">\n          <button class="btn btn-red btn-lg" type="submit">Join the family</button>\n          ${members.length ? html`<button class="btn btn',
-    '-ghost" type="button" data-action="join-back">I\u2019m already in</button>` : \'\'}\n        </div>\n      </form>\n    </div>`);\n  }\n\n  return authLayout(html`<div class="paper-card">\n    <p class="kicker">You',
-    '\u2019re invited to</p>\n    <h1 class="title">${family.name}</h1>\n    <p class="sub">Who\u2019s this?</p>\n    <div class="who">\n      ${members.map((m) => html`<button class="who-btn" type="button" data-action=',
-    '"pick-member" data-id="${m.id}">${ornament(m, { size: \'md\' })}<span>${m.name}</span></button>`)}\n    </div>\n    <div class="divider">or</div>\n    <button class="btn btn-red btn-lg" type="button" data-',
-    'action="join-new">I\u2019m new here</button>\n  </div>`);\n}\n\n// ----- Workshop -----\n\nfunction hanger(m, i, me) {\n  const isMe = m.id === me.id;\n  const drop = [22, 54, 34, 62, 26, 46, 38][i % 7];\n  let met',
-    "a;\n  let metaCls = '';\n  if (isMe) meta = `You \xB7 ${plural(m.wishCount, 'wish', 'wishes')}`;\n  else if (!m.wishCount) meta = 'No wishes yet';\n  else if (m.openCount === 0) { meta = 'All taken care of';",
-    ' metaCls = \'is-done\'; }\n  else { meta = `${m.openCount} of ${m.wishCount} up for grabs`; metaCls = \'is-open\'; }\n  return html`<li class="hanger" style="--drop:${drop}px">\n    <a class="hang-link" href',
-    "=\"${isMe ? '#/me' : `#/m/${m.id}`}\" aria-label=\"${isMe ? 'Your list' : `${possessive(m.name)} list`}\">\n      <span class=\"hang-string\"></span>\n      ${ornament(m, { size: 'lg', you: isMe })}\n      <sp",
-    'an class="hang-name">${m.name}</span>\n      <span class="hang-meta ${metaCls}">${meta}</span>\n      ${m.managed ? html`<span class="hang-flag">doesn\u2019t log in</span>` : \'\'}\n    </a>\n  </li>`;\n}\n\nfuncti',
-    "on gossipLine(a, me, byId) {\n  const who = (id) => (id === me.id ? 'You' : byId[id]?.name || 'Someone');\n  const whom = (id) => (id === me.id ? 'you' : byId[id]?.name || 'someone');\n  const actor = ht",
-    "ml`<b>${who(a.actorId)}</b>`;\n  const t = html`<q>${a.title}</q>`;\n  const to = html`<b>${whom(a.recipientId)}</b>`;\n  const lines = {\n    started: () => html`${actor} opened the workshop`,\n    joined",
-    ": () => html`${actor} joined the family`,\n    added: () => html`${actor} added <b>${a.title}</b> to the family`,\n    wish: () => (a.recipientId === a.actorId ? html`${actor} wished for ${t}` : html`${",
-    "actor} added ${t} to ${possessive(whom(a.recipientId))} list`),\n    dibs: () => html`${actor} called dibs on ${t} for ${to}`,\n    chipin: () => html`${actor} chipped in on ${t} for ${to}`,\n    surpris",
-    "e: () => html`${actor} planned a surprise for ${to}: ${t}`,\n    bought: () => html`${actor} bought ${t} for ${to}`,\n    wrapped: () => html`${actor} wrapped ${t} for ${to}`,\n  };\n  if (!lines[a.type])",
-    ' return \'\';\n  return html`<li class="gossip-line gossip-${a.type}"><span class="dot"></span><span>${lines[a.type]()}</span><time>${timeAgo(a.at)}</time></li>`;\n}\n\nfunction renderWorkshop(d) {\n  const ',
-    "{ me, family } = d;\n  const byId = memberMap(d.members);\n  const meFull = byId[me.id];\n  const others = d.members.filter((m) => m.id !== me.id).sort((a, b) => a.name.localeCompare(b.name));\n  const sh",
-    "are = d.sleigh.reduce((sum, g) => sum + (g.price || 0) / g.giverIds.length, 0);\n  const wrapped = d.sleigh.filter((g) => g.status === 'wrapped').length;\n  const pct = d.sleigh.length ? Math.round((wra",
-    'pped / d.sleigh.length) * 100) : 0;\n\n  return shell(html`\n    <section class="hello">\n      <div>\n        <p class="hand hello-hi">Hey ${me.name}!</p>\n        <h1 class="page-title">The Workshop</h1>\n',
-    '        <p class="sub">Tap an ornament to see someone\u2019s list and call dibs.</p>\n      </div>\n      ${ticket(sleepsUntilChristmas())}\n    </section>\n\n    <section class="garland" aria-label="Your famil',
-    'y">\n      <ul class="hangers">${[meFull, ...others].map((m, i) => hanger(m, i, me))}</ul>\n    </section>\n\n    ${!others.length ? html`<div class="invite-nudge">\n      <p>It\u2019s lonely up here! Send the ',
-    'family your code <b>${family.code}</b> so they can join.</p>\n      <button class="btn btn-red" data-action="copy-link">${icons.copy} Copy invite link</button>\n    </div>` : \'\'}\n\n    <div class="duo">\n',
-    '      <section class="panel panel-sleigh">\n        <h2 class="panel-title">${icons.sleigh} Your sleigh</h2>\n        ${d.sleigh.length ? html`\n          <div class="sleigh-stats">\n            <div><b>$',
-    "{d.sleigh.length}</b><span>${d.sleigh.length === 1 ? 'gift' : 'gifts'}</span></div>\n            <div><b>${money(Math.round(share))}</b><span>your share</span></div>\n            <div><b>${wrapped}/${d.",
-    'sleigh.length}</b><span>wrapped</span></div>\n          </div>\n          ${cane(pct)}\n          <a class="btn btn-pine" href="#/sleigh">Open my sleigh</a>`\n        : html`<p class="empty-note">Empty so',
-    ' far. Pick someone up top and call dibs on something!</p>`}\n      </section>\n      <section class="panel panel-gossip">\n        <h2 class="panel-title">${icons.gift} Workshop gossip</h2>\n        <p cl',
-    'ass="panel-sub">Anything about gifts for you is scrubbed from here.</p>\n        ${d.activity.length ? html`<ul class="gossip">${d.activity.map((a) => gossipLine(a, me, byId))}</ul>` : html`<p class="e',
-    "mpty-note\">Quiet in here. Too quiet.</p>`}\n      </section>\n    </div>\n  `, 'workshop');\n}\n\n// ----- A list (yours or someone else's) -----\n\nfunction wishForm(owner, item, shielded) {\n  const editing ",
-    "= !!item;\n  const who = shielded ? 'you' : 'they';\n  return tagShell(html`\n    <p class=\"tag-form-title hand\">${editing ? 'Fix up this wish' : shielded ? 'New wish' : `New wish for ${owner.name}`}</p>",
-    `
-    <label class="field"><span>What is it?</span><input name="title" required maxlength="120" value="\${item?.title || ''}" placeholder="Wool socks, the scratchy-free kind"></label>
-    <label class="`,
-    `field"><span>Link <small>(optional)</small></span><input name="url" inputmode="url" maxlength="2000" value="\${item?.url || ''}" placeholder="Paste a link to the exact thing"></label>
-    <label class=`,
-    `"field"><span>Roughly how much? <small>(optional)</small></span><input name="price" inputmode="decimal" maxlength="12" value="\${item?.price ?? ''}" placeholder="$"></label>
-    <fieldset class="field `,
-    'want-pick"><legend>How much do ${who} want it?</legend>\n      ${[1, 2, 3].map((w) => html`<label class="pill"><input type="radio" name="want" value="${w}" ${(item?.want ?? 2) === w ? raw(\'checked\') : ',
-    '\'\'}><span>${WANT[w]}</span></label>`)}\n    </fieldset>\n    <label class="field"><span>Notes <small>(size, color, \u201CNOT the blue one\u201D)</small></span><textarea name="notes" rows="2" maxlength="500">${ite',
-    `m?.notes || ''}</textarea></label>
+  const j = state.j`,
+    "oin;\n  const picked = members.find((m) => m.id === j.memberId);\n\n  if (j.mode === 'pin' && picked) {\n    if (picked.needsPin) {\n      return authLayout(html`<div class=\"paper-card has-orn\">\n        ${",
+    `ornament(picked, { size: 'xl' })}
+        <h1 class="title">Hi, \${picked.name}!</h1>
+        <p class="sub" style="margin-inline:auto">An organizer needs to set a PIN for you. Then sign in with the PI`,
+    'N they give you.</p>\n        <div class="form-actions" style="justify-content:center"><button class="btn btn-ghost" type="button" data-action="join-back">Not ${picked.name}?</button></div>\n      </div',
+    '>`, `#/join/${encodeURIComponent(family.code)}`);\n    }\n    return authLayout(html`<div class="paper-card has-orn">\n      ${ornament(picked, { size: \'xl\' })}\n      <h1 class="title">Hi, ${picked.name}',
+    `!</h1>
+      <p class="sub" style="margin-inline:auto">Pop in your PIN.</p>
+      <form data-form="login" style="margin-top:18px">
+        \${pinField('Your PIN', '', 'current-password')}
+        <div `,
+    'class="form-actions"><button class="btn btn-red btn-lg" type="submit">Come on in</button><button class="btn btn-ghost" type="button" data-action="join-back">Not ${picked.name}?</button></div>\n      </',
+    'form>\n    </div>`, `#/join/${encodeURIComponent(family.code)}`);\n  }\n\n  if (j.mode === \'new\' || !members.length) {\n    return authLayout(html`<div class="paper-card">\n      <p class="kicker">Joining $',
+    '{family.name}</p>\n      <h1 class="title">Pull up a chair</h1>\n      <p class="sub">Tell the family who you are.</p>\n      <form data-form="join" autocomplete="off">\n        <label class="field"><span',
+    '>Your name</span><input name="name" required maxlength="40" placeholder="What the family calls you" autocomplete="given-name"></label>\n        <fieldset class="field"><legend>Pick your ornament</legen',
+    'd>${colorPicker()}</fieldset>\n        ${pinField()}\n        <div class="form-actions">\n          <button class="btn btn-red btn-lg" type="submit">Join the family</button>\n          ${members.length ? ',
+    'html`<button class="btn btn-ghost" type="button" data-action="join-back">I\u2019m already in</button>` : \'\'}\n        </div>\n      </form>\n    </div>`);\n  }\n\n  return authLayout(html`<div class="paper-card"',
+    '>\n    <p class="kicker">You\u2019re invited to</p>\n    <h1 class="title">${family.name}</h1>\n    <p class="sub">Who\u2019s this?</p>\n    <div class="who">\n      ${members.map((m) => html`<button class="who-btn"',
+    ' type="button" data-action="pick-member" data-id="${m.id}">${ornament(m, { size: \'md\' })}<span>${m.name}</span></button>`)}\n    </div>\n    <div class="divider">or</div>\n    <button class="btn btn-red ',
+    'btn-lg" type="button" data-action="join-new">I\u2019m new here</button>\n  </div>`);\n}\n\n// ----- Workshop -----\n\nfunction hanger(m, i, me) {\n  const isMe = m.id === me.id;\n  const drop = [22, 54, 34, 62, 26',
+    ", 46, 38][i % 7];\n  let meta;\n  let metaCls = '';\n  if (isMe) meta = `You \xB7 ${plural(m.wishCount, 'wish', 'wishes')}`;\n  else if (!m.wishCount) meta = 'No wishes yet';\n  else if (m.openCount === 0) { ",
+    "meta = 'All taken care of'; metaCls = 'is-done'; }\n  else { meta = `${m.openCount} of ${m.wishCount} up for grabs`; metaCls = 'is-open'; }\n  return html`<li class=\"hanger\" style=\"--drop:${drop}px\">\n  ",
+    '  <a class="hang-link" href="${isMe ? \'#/me\' : `#/m/${m.id}`}" aria-label="${isMe ? \'Your list\' : `${possessive(m.name)} list`}">\n      <span class="hang-string"></span>\n      ${ornament(m, { size: \'l',
+    'g\', you: isMe })}\n      <span class="hang-name">${m.name}</span>\n      <span class="hang-meta ${metaCls}">${meta}</span>\n      ${m.managed ? html`<span class="hang-flag">doesn\u2019t log in</span>` : \'\'}\n ',
+    "   </a>\n  </li>`;\n}\n\nfunction gossipLine(a, me, byId) {\n  const who = (id) => (id === me.id ? 'You' : byId[id]?.name || 'Someone');\n  const whom = (id) => (id === me.id ? 'you' : byId[id]?.name || 'so",
+    "meone');\n  const actor = html`<b>${who(a.actorId)}</b>`;\n  const t = html`<q>${a.title}</q>`;\n  const to = html`<b>${whom(a.recipientId)}</b>`;\n  const lines = {\n    started: () => html`${actor} opene",
+    "d the workshop`,\n    joined: () => html`${actor} joined the family`,\n    added: () => html`${actor} added <b>${a.title}</b> to the family`,\n    wish: () => (a.recipientId === a.actorId ? html`${actor}",
+    " wished for ${t}` : html`${actor} added ${t} to ${possessive(whom(a.recipientId))} list`),\n    dibs: () => html`${actor} called dibs on ${t} for ${to}`,\n    chipin: () => html`${actor} chipped in on $",
+    "{t} for ${to}`,\n    surprise: () => html`${actor} planned a surprise for ${to}: ${t}`,\n    bought: () => html`${actor} bought ${t} for ${to}`,\n    wrapped: () => html`${actor} wrapped ${t} for ${to}`,",
+    '\n  };\n  if (!lines[a.type]) return \'\';\n  return html`<li class="gossip-line gossip-${a.type}"><span class="dot"></span><span>${lines[a.type]()}</span><time>${timeAgo(a.at)}</time></li>`;\n}\n\nfunction r',
+    "enderWorkshop(d) {\n  const { me, family } = d;\n  const byId = memberMap(d.members);\n  const meFull = byId[me.id];\n  const others = d.members.filter((m) => m.id !== me.id).sort((a, b) => a.name.localeC",
+    "ompare(b.name));\n  const share = d.sleigh.reduce((sum, g) => sum + (g.price || 0) / g.giverIds.length, 0);\n  const wrapped = d.sleigh.filter((g) => g.status === 'wrapped').length;\n  const pct = d.slei",
+    'gh.length ? Math.round((wrapped / d.sleigh.length) * 100) : 0;\n\n  return shell(html`\n    <section class="hello">\n      <div>\n        <p class="hand hello-hi">Hey ${me.name}!</p>\n        <h1 class="pag',
+    'e-title">The Workshop</h1>\n        <p class="sub">Tap an ornament to see someone\u2019s list and call dibs.</p>\n      </div>\n      ${ticket(sleepsUntilChristmas())}\n    </section>\n\n    <section class="garl',
+    'and" aria-label="Your family">\n      <ul class="hangers">${[meFull, ...others].map((m, i) => hanger(m, i, me))}</ul>\n    </section>\n\n    ${!others.length ? html`<div class="invite-nudge">\n      <p>It\u2019',
+    's lonely up here! Send the family your code <b>${family.code}</b> so they can join.</p>\n      <button class="btn btn-red" data-action="copy-link">${icons.copy} Copy invite link</button>\n    </div>` : ',
+    '\'\'}\n\n    <div class="duo">\n      <section class="panel panel-sleigh">\n        <h2 class="panel-title">${icons.sleigh} Your sleigh</h2>\n        ${d.sleigh.length ? html`\n          <div class="sleigh-st',
+    "ats\">\n            <div><b>${d.sleigh.length}</b><span>${d.sleigh.length === 1 ? 'gift' : 'gifts'}</span></div>\n            <div><b>${money(Math.round(share))}</b><span>your share</span></div>\n        ",
+    '    <div><b>${wrapped}/${d.sleigh.length}</b><span>wrapped</span></div>\n          </div>\n          ${cane(pct)}\n          <a class="btn btn-pine" href="#/sleigh">Open my sleigh</a>`\n        : html`<p ',
+    'class="empty-note">Empty so far. Pick someone up top and call dibs on something!</p>`}\n      </section>\n      <section class="panel panel-gossip">\n        <h2 class="panel-title">${icons.gift} Worksho',
+    'p gossip</h2>\n        <p class="panel-sub">Anything about gifts for you is scrubbed from here.</p>\n        ${d.activity.length ? html`<ul class="gossip">${d.activity.map((a) => gossipLine(a, me, byId)',
+    ")}</ul>` : html`<p class=\"empty-note\">Quiet in here. Too quiet.</p>`}\n      </section>\n    </div>\n  `, 'workshop');\n}\n\n// ----- A list (yours or someone else's) -----\n\nfunction wishForm(owner, item, s",
+    "hielded) {\n  const editing = !!item;\n  const who = shielded ? 'you' : 'they';\n  return tagShell(html`\n    <p class=\"tag-form-title hand\">${editing ? 'Fix up this wish' : shielded ? 'New wish' : `New w",
+    'ish for ${owner.name}`}</p>\n    <label class="field"><span>What is it?</span><input name="title" required maxlength="120" value="${item?.title || \'\'}" placeholder="Wool socks, the scratchy-free kind">',
+    `</label>
+    <label class="field"><span>Link <small>(optional)</small></span><input name="url" inputmode="url" maxlength="2000" value="\${item?.url || ''}" placeholder="Paste a link to the exact thing"`,
+    `></label>
+    <label class="field"><span>Roughly how much? <small>(optional)</small></span><input name="price" inputmode="decimal" maxlength="12" value="\${item?.price ?? ''}" placeholder="$"></label>
+`,
+    '    <fieldset class="field want-pick"><legend>How much do ${who} want it?</legend>\n      ${[1, 2, 3].map((w) => html`<label class="pill"><input type="radio" name="want" value="${w}" ${(item?.want ?? 2',
+    `) === w ? raw('checked') : ''}><span>\${WANT[w]}</span></label>\`)}
+    </fieldset>
+    <label class="field"><span>Notes <small>(size, color, \u201CNOT the blue one\u201D)</small></span><textarea name="notes" row`,
+    `s="2" maxlength="500">\${item?.notes || ''}</textarea></label>
     <div class="form-actions">
       <button class="btn btn-red" type="submit">\${editing ? 'Save changes' : 'Add to the list'}</button>
-      <button class="btn btn-`,
-    `ghost" type="button" data-action="\${editing ? 'cancel-edit' : 'close-add'}">Cancel</button>
+  `,
+    `    <button class="btn btn-ghost" type="button" data-action="\${editing ? 'cancel-edit' : 'close-add'}">Cancel</button>
     </div>\`,
-  { id: item?.id || 'new', cls: 'tag-form', tagName: 'form', attrs: \`data-form="\${editing ? 'ed`,
-    `it-wish' : 'add-wish'}" data-id="\${editing ? item.id : owner.id}" autocomplete="off"\` });
-}
+  { id: item?.id || 'new', cls: 'tag-form', tagName: 'form', attrs: `,
+    '`data-form="${editing ? \'edit-wish\' : \'add-wish\'}" data-id="${editing ? item.id : owner.id}" autocomplete="off"` });\n}\n\nfunction wishTag(it, d) {\n  if (state.editing === it.id) return wishForm(d.membe',
+    "r, it, d.shielded);\n  const c = it.claim;\n  const meId = state.session.me.id;\n  const cls = ['tag', c ? 'is-taken' : '', c?.mine ? 'is-mine' : '', d.shielded ? 'is-own' : '', state.stamped === it.id ?",
+    ` 'just-stamped' : ''].join(' ');
 
-function wishTag(it, d) {
-  if (state.editing === it.id) return wishForm(d.member, it, d.shielded);
-  const`,
-    " c = it.claim;\n  const meId = state.session.me.id;\n  const cls = ['tag', c ? 'is-taken' : '', c?.mine ? 'is-mine' : '', d.shielded ? 'is-own' : '', state.stamped === it.id ? 'just-stamped' : ''].join(",
-    '\' \');\n\n  let foot;\n  if (d.shielded) {\n    foot = html`<button class="btn btn-sm" data-action="edit-wish" data-id="${it.id}">${icons.pencil} Edit</button>\n      <button class="icon-btn" data-action="d',
-    'elete-wish" data-id="${it.id}" title="Remove this wish" aria-label="Remove ${it.title}">${icons.trash}</button>`;\n  } else if (!c) {\n    foot = html`<button class="btn btn-red" data-action="dibs" data',
-    '-id="${it.id}">Call dibs</button>`;\n  } else if (c.mine) {\n    const partners = c.giverIds.length > 1 ? html` with <b>${namesOf(c.giverIds, { exclude: meId })}</b>` : \'\';\n    foot = html`<div style="d',
-    'isplay:grid;gap:8px;width:100%">\n      <span class="claim-who">It\u2019s yours${partners}.</span>\n      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">${stepper(c)}<button class="btn b',
-    'tn-ghost btn-sm" data-action="undibs" data-id="${c.id}">Un-dibs</button></div>\n    </div>`;\n  } else {\n    foot = html`<span class="claim-who"><b>${namesOf(c.giverIds)}</b> ${c.giverIds.length > 1 ? \'',
-    `are' : 'is'} on it \xB7 \${STATUS[c.status].toLowerCase()}</span>
+  let foot;
+  if (d.shielded) {
+    foot = html\`<button class="btn btn-sm" data-action="edit-wish" data-id="\${it.id}">\${icons.pencil} Edit</button>
+      <button clas`,
+    's="icon-btn" data-action="delete-wish" data-id="${it.id}" title="Remove this wish" aria-label="Remove ${it.title}">${icons.trash}</button>`;\n  } else if (!c) {\n    foot = html`<button class="btn btn-r',
+    'ed" data-action="dibs" data-id="${it.id}">Call dibs</button>`;\n  } else if (c.mine) {\n    const partners = c.giverIds.length > 1 ? html` with <b>${namesOf(c.giverIds, { exclude: meId })}</b>` : \'\';\n  ',
+    '  foot = html`<div style="display:grid;gap:8px;width:100%">\n      <span class="claim-who">It\u2019s yours${partners}.</span>\n      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">${step',
+    'per(c)}<button class="btn btn-ghost btn-sm" data-action="undibs" data-id="${c.id}">Un-dibs</button></div>\n    </div>`;\n  } else {\n    foot = html`<span class="claim-who"><b>${namesOf(c.giverIds)}</b> ',
+    `\${c.giverIds.length > 1 ? 'are' : 'is'} on it \xB7 \${STATUS[c.status].toLowerCase()}</span>
       <span class="spacer"></span>
-      <button class="btn btn-sm" data-action="chip-in" data-id="\${c.id}" title="Split the cost with the`,
-    'm">Chip in</button>`;\n  }\n\n  const managedTools = !d.shielded && d.canEdit\n    ? html`<div style="display:flex;gap:2px;margin-left:auto"><button class="icon-btn" data-action="edit-wish" data-id="${it.',
-    'id}" aria-label="Edit">${icons.pencil}</button><button class="icon-btn" data-action="delete-wish" data-id="${it.id}" aria-label="Remove">${icons.trash}</button></div>`\n    : \'\';\n\n  return tagShell(htm',
-    'l`\n    <h3 class="tag-title">${it.title}</h3>\n    <div class="tag-meta">${wantBadge(it.want)}${it.price != null ? html`<span class="chip chip-price">~${money(it.price)}</span>` : \'\'}</div>\n    ${it.no',
-    'tes ? html`<p class="tag-notes">${it.notes}</p>` : \'\'}\n    ${it.url ? html`<a class="tag-link" href="${it.url}" target="_blank" rel="noopener noreferrer">${icons.link} ${host(it.url)}</a>` : \'\'}\n    $',
-    '{c?.mine && c.wishChangedSinceDibs ? html`<p class="heads-up">${icons.heads}<span>${d.member.name} changed this wish after you called dibs. Double-check it.</span><button data-action="ack" data-id="${',
-    "c.id}\">Got it</button></p>` : ''}\n    <footer class=\"tag-foot\">${foot}${managedTools}</footer>`,\n  { id: it.id, cls: cls.replace(/^tag /, ''), outside: html`${c ? stamp(c) : ''}${d.shielded ? waxSeal(",
-    ") : ''}`, attrs: `data-item=\"${it.id}\"` });\n}\n\nfunction surpriseRow(s) {\n  const meId = state.session.me.id;\n  const by = s.mine\n    ? (s.giverIds.length > 1 ? `You + ${namesOf(s.giverIds, { exclude: ",
-    `meId })}\` : 'You')
+      <button class="btn btn-sm" data-action="chip-in" data-id="\${c.id}" tit`,
+    'le="Split the cost with them">Chip in</button>`;\n  }\n\n  const managedTools = !d.shielded && d.canEdit\n    ? html`<div style="display:flex;gap:2px;margin-left:auto"><button class="icon-btn" data-action',
+    '="edit-wish" data-id="${it.id}" aria-label="Edit">${icons.pencil}</button><button class="icon-btn" data-action="delete-wish" data-id="${it.id}" aria-label="Remove">${icons.trash}</button></div>`\n    :',
+    ' \'\';\n\n  return tagShell(html`\n    <h3 class="tag-title">${it.title}</h3>\n    <div class="tag-meta">${wantBadge(it.want)}${it.price != null ? html`<span class="chip chip-price">~${money(it.price)}</spa',
+    'n>` : \'\'}</div>\n    ${it.notes ? html`<p class="tag-notes">${it.notes}</p>` : \'\'}\n    ${it.url ? html`<a class="tag-link" href="${it.url}" target="_blank" rel="noopener noreferrer">${icons.link} ${hos',
+    "t(it.url)}</a>` : ''}\n    ${c?.mine && c.wishChangedSinceDibs ? html`<p class=\"heads-up\">${icons.heads}<span>${d.member.name} changed this wish after you called dibs. Double-check it.</span><button da",
+    'ta-action="ack" data-id="${c.id}">Got it</button></p>` : \'\'}\n    <footer class="tag-foot">${foot}${managedTools}</footer>`,\n  { id: it.id, cls: cls.replace(/^tag /, \'\'), outside: html`${c ? stamp(c) :',
+    " ''}${d.shielded ? waxSeal() : ''}`, attrs: `data-item=\"${it.id}\"` });\n}\n\nfunction surpriseRow(s) {\n  const meId = state.session.me.id;\n  const by = s.mine\n    ? (s.giverIds.length > 1 ? `You + ${name",
+    `sOf(s.giverIds, { exclude: meId })}\` : 'You')
     : namesOf(s.giverIds);
   return html\`<li class="surprise \${s.mine ? 'is-mine' : ''}">
-    <span class="surprise-bow" aria-hidden="true">\${icons.gift}</span>
-    <div class="surp`,
-    'rise-main">\n      <span><b>${s.title}</b> ${s.price != null ? html`<span class="chip">~${money(s.price)}</span>` : \'\'}</span>\n      <span class="surprise-by">${by} \xB7 ${STATUS[s.status].toLowerCase()}$',
-    `{s.orphanedFrom ? ' \xB7 was on their list, then removed' : ''}</span>
-    </div>
-    <div class="surprise-actions">
-      \${s.mine
-        ? html\`\${stepper(s)}<button class="icon-btn" data-action="undib`,
-    's" data-id="${s.id}" aria-label="Remove">${icons.trash}</button>`\n        : html`<button class="btn btn-sm" data-action="chip-in" data-id="${s.id}">Chip in</button>`}\n    </div>\n  </li>`;\n}\n\nfunction ',
-    "renderMember(d) {\n  const { member: m, shielded, canEdit, items, surprises } = d;\n  const open = items.filter((i) => !i.claim).length;\n  const taken = items.length - open;\n  const shown = !shielded &&",
-    " state.hideTaken ? items.filter((i) => !i.claim) : items;\n  const showForm = canEdit && (state.adding || items.length === 0);\n\n  let subline;\n  if (shielded) subline = `${plural(items.length, 'wish', ",
-    "'wishes')} \xB7 spoiler shield on`;\n  else subline = `${open} up for grabs \xB7 ${taken} taken${surprises.length ? ` \xB7 ${plural(surprises.length, 'surprise', 'surprises')} planned` : ''}`;\n\n  const addTile ",
-    '= canEdit\n    ? (showForm ? wishForm(m, null, shielded) : html`<button class="add-wish-btn" data-action="open-add">${icons.plus} Add a wish</button>`)\n    : \'\';\n\n  const empty = !items.length && !canE',
-    'dit\n    ? html`<p class="empty-note">${m.name} hasn\u2019t added any wishes yet. Maybe give them a nudge? Or plan an off-list surprise below.</p>`\n    : \'\';\n\n  return shell(html`\n    <a class="back" href="',
-    `#/">\${icons.back} Workshop</a>
-    <section class="list-head">
-      \${ornament(m, { size: 'xl', you: shielded })}
-      <div>
-        <p class="kicker">\${shielded ? 'Your Christmas list' : 'Christmas`,
-    ' list\'}</p>\n        <h1 class="page-title">${shielded ? \'My wishes\' : `${possessive(m.name)} wishes`}</h1>\n        <p class="sub">${subline}</p>\n      </div>\n    </section>\n\n    ${shielded ? html`<div',
-    ' class="shield">${shieldArt()}<p><b>Spoiler shield is on</b>Your family sees this list, but you\u2019ll never see who\u2019s getting what. Add, edit and delete all you like, and you won\u2019t spoil anyone\u2019s plans.<',
-    "/p></div>` : ''}\n    ${m.managed ? html`<p class=\"managed-note\"><b>${m.name} doesn\u2019t log in</b>, so anyone in the family can add to or edit this list, and everyone can see what\u2019s been claimed.</p>` : ",
-    `''}
-
-    \${!shielded && taken ? html\`<div class="list-tools"><span></span><label class="toggle"><input type="checkbox" data-change="toggle-taken" \${state.hideTaken ? raw('checked') : ''}> Hide the tak`,
-    "en ones (${taken})</label></div>` : ''}\n\n    ${empty}\n    ${shown.length || addTile ? html`<div class=\"tags\">${shown.map((it) => wishTag(it, d))}${addTile}</div>` : ''}\n\n    ${!shielded ? html`<sectio",
-    'n class="surprises">\n      <div class="surprises-head">\n        <h2 class="section-title">Off-list surprises</h2>\n        <p class="sub">Getting ${m.name} something that isn\u2019t on the list? Jot it here',
-    " so nobody else buys the same thing.${m.managed ? '' : ` ${m.name} will never see this.`}</p>\n      </div>\n      ${surprises.length ? html`<ul class=\"surprise-list\">${surprises.map(surpriseRow)}</ul>`",
-    ' : \'\'}\n      <form class="surprise-form" data-form="surprise" data-id="${m.id}" autocomplete="off">\n        <input name="title" required maxlength="120" placeholder="I\u2019m getting ${m.name}\u2026" aria-label',
-    '="What you\'re getting ${m.name}">\n        <input name="price" inputmode="decimal" maxlength="12" placeholder="$ (optional)" aria-label="Rough price">\n        <button class="btn btn-pine" type="submit"',
-    ">${icons.plus} Log it</button>\n      </form>\n    </section>` : ''}\n  `, shielded ? 'mine' : 'workshop');\n}\n\n// ----- Sleigh -----\n\nfunction renderSleigh(d) {\n  const meId = state.session.me.id;\n  cons",
-    "t byId = memberMap(d.members);\n  const groups = new Map();\n  for (const g of d.gifts) {\n    if (!groups.has(g.recipientId)) groups.set(g.recipientId, []);\n    groups.get(g.recipientId).push(g);\n  }\n  ",
-    "const ordered = [...groups.entries()].sort(([a], [b]) => (byId[a]?.name || '').localeCompare(byId[b]?.name || ''));\n  const share = d.gifts.reduce((sum, g) => sum + (g.price || 0) / g.giverIds.length,",
-    " 0);\n  const wrapped = d.gifts.filter((g) => g.status === 'wrapped').length;\n  const bought = d.gifts.filter((g) => g.status !== 'dibs').length;\n  const pct = d.gifts.length ? Math.round((wrapped / d.",
-    "gifts.length) * 100) : 0;\n\n  const row = (g, r) => {\n    const split = g.giverIds.length > 1 ? ` \xB7 split with ${namesOf(g.giverIds, { exclude: meId })}` : '';\n    const price = g.price != null ? ` \xB7 ~",
-    "${money(g.price)}${g.giverIds.length > 1 ? ` (your share ${money(Math.round(g.price / g.giverIds.length))})` : ''}` : '';\n    return html`<li class=\"sleigh-row status-${g.status}\">\n      <div class=\"s",
-    `leigh-row-main">
+    <span class="surprise-bow" aria-hidden="true">\${icons.gift}<`,
+    '/span>\n    <div class="surprise-main">\n      <span><b>${s.title}</b> ${s.price != null ? html`<span class="chip">~${money(s.price)}</span>` : \'\'}</span>\n      <span class="surprise-by">${by} \xB7 ${STATU',
+    "S[s.status].toLowerCase()}${s.orphanedFrom ? ' \xB7 was on their list, then removed' : ''}</span>\n    </div>\n    <div class=\"surprise-actions\">\n      ${s.mine\n        ? html`${stepper(s)}<button class=\"i",
+    'con-btn" data-action="undibs" data-id="${s.id}" aria-label="Remove">${icons.trash}</button>`\n        : html`<button class="btn btn-sm" data-action="chip-in" data-id="${s.id}">Chip in</button>`}\n    </',
+    "div>\n  </li>`;\n}\n\nfunction renderMember(d) {\n  const { member: m, shielded, canEdit, items, surprises } = d;\n  const open = items.filter((i) => !i.claim).length;\n  const taken = items.length - open;\n ",
+    " const shown = !shielded && state.hideTaken ? items.filter((i) => !i.claim) : items;\n  const showForm = canEdit && (state.adding || items.length === 0);\n\n  let subline;\n  if (shielded) subline = `${pl",
+    "ural(items.length, 'wish', 'wishes')} \xB7 spoiler shield on`;\n  else subline = `${open} up for grabs \xB7 ${taken} taken${surprises.length ? ` \xB7 ${plural(surprises.length, 'surprise', 'surprises')} planned",
+    "` : ''}`;\n\n  const addTile = canEdit\n    ? (showForm ? wishForm(m, null, shielded) : html`<button class=\"add-wish-btn\" data-action=\"open-add\">${icons.plus} Add a wish</button>`)\n    : '';\n\n  const emp",
+    "ty = !items.length && !canEdit\n    ? html`<p class=\"empty-note\">${m.name} hasn\u2019t added any wishes yet. Maybe give them a nudge? Or plan an off-list surprise below.</p>`\n    : '';\n\n  return shell(html`",
+    '\n    <a class="back" href="#/">${icons.back} Workshop</a>\n    <section class="list-head">\n      ${ornament(m, { size: \'xl\', you: shielded })}\n      <div>\n        <p class="kicker">${shielded ? \'Your C',
+    "hristmas list' : 'Christmas list'}</p>\n        <h1 class=\"page-title\">${shielded ? 'My wishes' : `${possessive(m.name)} wishes`}</h1>\n        <p class=\"sub\">${subline}</p>\n      </div>\n    </section>\n",
+    '\n    ${shielded ? html`<div class="shield">${shieldArt()}<p><b>Spoiler shield is on</b>Your family sees this list, but you\u2019ll never see who\u2019s getting what. Add, edit and delete all you like, and you w',
+    "on\u2019t spoil anyone\u2019s plans.</p></div>` : ''}\n    ${m.managed ? html`<p class=\"managed-note\"><b>${m.name} doesn\u2019t log in</b>, so anyone in the family can add to or edit this list, and everyone can see w",
+    'hat\u2019s been claimed.</p>` : \'\'}\n\n    ${!shielded && taken ? html`<div class="list-tools"><span></span><label class="toggle"><input type="checkbox" data-change="toggle-taken" ${state.hideTaken ? raw(\'ch',
+    "ecked') : ''}> Hide the taken ones (${taken})</label></div>` : ''}\n\n    ${empty}\n    ${shown.length || addTile ? html`<div class=\"tags\">${shown.map((it) => wishTag(it, d))}${addTile}</div>` : ''}\n\n   ",
+    ' ${!shielded ? html`<section class="surprises">\n      <div class="surprises-head">\n        <h2 class="section-title">Off-list surprises</h2>\n        <p class="sub">Getting ${m.name} something that isn',
+    "\u2019t on the list? Jot it here so nobody else buys the same thing.${m.managed ? '' : ` ${m.name} will never see this.`}</p>\n      </div>\n      ${surprises.length ? html`<ul class=\"surprise-list\">${surpri",
+    'ses.map(surpriseRow)}</ul>` : \'\'}\n      <form class="surprise-form" data-form="surprise" data-id="${m.id}" autocomplete="off">\n        <input name="title" required maxlength="120" placeholder="I\u2019m get',
+    'ting ${m.name}\u2026" aria-label="What you\'re getting ${m.name}">\n        <input name="price" inputmode="decimal" maxlength="12" placeholder="$ (optional)" aria-label="Rough price">\n        <button class="',
+    "btn btn-pine\" type=\"submit\">${icons.plus} Log it</button>\n      </form>\n    </section>` : ''}\n  `, shielded ? 'mine' : 'workshop');\n}\n\n// ----- Sleigh -----\n\nfunction renderSleigh(d) {\n  const meId = ",
+    "state.session.me.id;\n  const byId = memberMap(d.members);\n  const groups = new Map();\n  for (const g of d.gifts) {\n    if (!groups.has(g.recipientId)) groups.set(g.recipientId, []);\n    groups.get(g.r",
+    "ecipientId).push(g);\n  }\n  const ordered = [...groups.entries()].sort(([a], [b]) => (byId[a]?.name || '').localeCompare(byId[b]?.name || ''));\n  const share = d.gifts.reduce((sum, g) => sum + (g.price",
+    " || 0) / g.giverIds.length, 0);\n  const wrapped = d.gifts.filter((g) => g.status === 'wrapped').length;\n  const bought = d.gifts.filter((g) => g.status !== 'dibs').length;\n  const pct = d.gifts.length",
+    " ? Math.round((wrapped / d.gifts.length) * 100) : 0;\n\n  const row = (g, r) => {\n    const split = g.giverIds.length > 1 ? ` \xB7 split with ${namesOf(g.giverIds, { exclude: meId })}` : '';\n    const pric",
+    "e = g.price != null ? ` \xB7 ~${money(g.price)}${g.giverIds.length > 1 ? ` (your share ${money(Math.round(g.price / g.giverIds.length))})` : ''}` : '';\n    return html`<li class=\"sleigh-row status-${g.st",
+    `atus}">
+      <div class="sleigh-row-main">
         <b class="sleigh-row-title">\${g.title}</b>
-        <span class="sleigh-row-meta">\${g.kind === 'item' ? 'From their list' : 'Off-list surprise'}\${split}\${price}</span>
-        `,
-    '${g.url ? html`<a class="tag-link" href="${g.url}" target="_blank" rel="noopener noreferrer">${icons.link} ${host(g.url)}</a>` : \'\'}\n        ${g.orphanedFrom ? html`<p class="heads-up">${icons.heads}<',
-    "span>${r?.name || 'They'} took this off their list. Still getting it? It\u2019s an off-list surprise now.</span></p>` : ''}\n        ${g.wishChangedSinceDibs ? html`<p class=\"heads-up\">${icons.heads}<span>$",
-    `{r?.name || 'They'} changed this wish after you called dibs. Double-check the details.</span><button data-action="ack" data-id="\${g.id}">Got it</button></p>\` : ''}
-      </div>
-      <div class="sleig`,
-    'h-row-actions">${stepper(g)}<button class="icon-btn" data-action="undibs" data-id="${g.id}" aria-label="Drop this gift">${icons.trash}</button></div>\n    </li>`;\n  };\n\n  return shell(html`\n    <sectio',
-    'n class="list-head">\n      <span class="sleigh-art">${sleighArt()}</span>\n      <div>\n        <p class="kicker">Your secret shopping list</p>\n        <h1 class="page-title">My sleigh</h1>\n        <p c',
-    'lass="sub">Everything you\u2019ve called dibs on, in one place. Mark things bought and wrapped as you go.</p>\n      </div>\n    </section>\n\n    ${d.gifts.length ? html`\n      <div class="stats-bar">\n       ',
-    ` <div class="stat"><b>\${d.gifts.length}</b><span>\${d.gifts.length === 1 ? 'gift' : 'gifts'}</span></div>
-        <div class="stat"><b>\${money(Math.round(share))}</b><span>your share</span></div>
-     `,
-    '   <div class="stat"><b>${bought}</b><span>bought</span></div>\n        ${cane(pct)}\n      </div>\n      ${ordered.map(([rid, gifts]) => {\n        const r = byId[rid];\n        return html`<section class',
-    "=\"sleigh-group\">\n          <header class=\"sleigh-group-head\">${ornament(r, { size: 'sm' })}<h2>For ${r?.name || 'someone'}</h2>${r ? html`<a href=\"#/m/${r.id}\">${possessive(r.name)} list \u2192</a>` : ''}<",
-    '/header>\n          <ul class="sleigh-rows">${gifts.map((g) => row(g, r))}</ul>\n        </section>`;\n      })}`\n    : html`<div class="panel center"><p class="empty-note">Your sleigh is empty! Head to ',
-    'the workshop and call dibs on something.</p><a class="btn btn-red" href="#/">Go to the workshop</a></div>`}\n  `, \'sleigh\');\n}\n\n// ----- Family -----\n\nfunction renderFamily(d) {\n  const { me, family } ',
-    "= d;\n  const members = [...d.members].sort((a, b) => (a.id === me.id ? -1 : b.id === me.id ? 1 : a.name.localeCompare(b.name)));\n  const meFull = d.members.find((m) => m.id === me.id) || me;\n\n  const ",
-    'rowActions = (m) => {\n    if (m.id === me.id) return \'\';\n    const out = [];\n    if (me.organizer && !m.managed) {\n      out.push(html`<button class="btn btn-ghost" data-action="reset-pin" data-id="${',
-    `m.id}">Reset PIN</button>\`);
-      out.push(html\`<button class="btn btn-ghost" data-action="toggle-org" data-id="\${m.id}" data-value="\${m.organizer ? '' : '1'}">\${m.organizer ? 'Remove organizer' : 'M`,
-    'ake organizer\'}</button>`);\n    }\n    if (me.organizer || m.managed) out.push(html`<button class="btn btn-ghost" data-action="remove-member" data-id="${m.id}">Remove</button>`);\n    return out.length ',
-    '? html`<span class="roster-actions">${out}</span>` : \'\';\n  };\n\n  return shell(html`\n    <section class="list-head">\n      ${ornament(meFull, { size: \'xl\', you: true })}\n      <div>\n        <p class="k',
-    `icker">The family</p>
+        <span class="sleigh-row-meta">\${g.kind === 'item' ? 'From their list' : 'Off-list surprise'}\${spl`,
+    'it}${price}</span>\n        ${g.url ? html`<a class="tag-link" href="${g.url}" target="_blank" rel="noopener noreferrer">${icons.link} ${host(g.url)}</a>` : \'\'}\n        ${g.orphanedFrom ? html`<p class',
+    "=\"heads-up\">${icons.heads}<span>${r?.name || 'They'} took this off their list. Still getting it? It\u2019s an off-list surprise now.</span></p>` : ''}\n        ${g.wishChangedSinceDibs ? html`<p class=\"head",
+    's-up">${icons.heads}<span>${r?.name || \'They\'} changed this wish after you called dibs. Double-check the details.</span><button data-action="ack" data-id="${g.id}">Got it</button></p>` : \'\'}\n      </d',
+    'iv>\n      <div class="sleigh-row-actions">${stepper(g)}<button class="icon-btn" data-action="undibs" data-id="${g.id}" aria-label="Drop this gift">${icons.trash}</button></div>\n    </li>`;\n  };\n\n  ret',
+    'urn shell(html`\n    <section class="list-head">\n      <span class="sleigh-art">${sleighArt()}</span>\n      <div>\n        <p class="kicker">Your secret shopping list</p>\n        <h1 class="page-title">',
+    'My sleigh</h1>\n        <p class="sub">Everything you\u2019ve called dibs on, in one place. Mark things bought and wrapped as you go.</p>\n      </div>\n    </section>\n\n    ${d.gifts.length ? html`\n      <div',
+    ` class="stats-bar">
+        <div class="stat"><b>\${d.gifts.length}</b><span>\${d.gifts.length === 1 ? 'gift' : 'gifts'}</span></div>
+        <div class="stat"><b>\${money(Math.round(share))}</b><span>yo`,
+    'ur share</span></div>\n        <div class="stat"><b>${bought}</b><span>bought</span></div>\n        ${cane(pct)}\n      </div>\n      ${ordered.map(([rid, gifts]) => {\n        const r = byId[rid];\n       ',
+    ' return html`<section class="sleigh-group">\n          <header class="sleigh-group-head">${ornament(r, { size: \'sm\' })}<h2>For ${r?.name || \'someone\'}</h2>${r ? html`<a href="#/m/${r.id}">${possessive(',
+    'r.name)} list \u2192</a>` : \'\'}</header>\n          <ul class="sleigh-rows">${gifts.map((g) => row(g, r))}</ul>\n        </section>`;\n      })}`\n    : html`<div class="panel center"><p class="empty-note">You',
+    'r sleigh is empty! Head to the workshop and call dibs on something.</p><a class="btn btn-red" href="#/">Go to the workshop</a></div>`}\n  `, \'sleigh\');\n}\n\n// ----- Family -----\n\nfunction renderFamily(d',
+    ") {\n  const { me, family } = d;\n  const members = [...d.members].sort((a, b) => (a.id === me.id ? -1 : b.id === me.id ? 1 : a.name.localeCompare(b.name)));\n  const meFull = d.members.find((m) => m.id ",
+    `=== me.id) || me;
+
+  const rowActions = (m) => {
+    if (m.id === me.id) return '';
+    const out = [];
+    if (me.organizer && !m.managed) {
+      out.push(html\`<button class="btn btn-ghost" data-act`,
+    'ion="reset-pin" data-id="${m.id}">Reset PIN</button>`);\n      out.push(html`<button class="btn btn-ghost" data-action="toggle-org" data-id="${m.id}" data-value="${m.organizer ? \'\' : \'1\'}">${m.organize',
+    `r ? 'Remove organizer' : 'Make organizer'}</button>\`);
+    }
+    if (me.organizer || m.managed) out.push(html\`<button class="btn btn-ghost" data-action="remove-member" data-id="\${m.id}">Remove</button`,
+    ">`);\n    return out.length ? html`<span class=\"roster-actions\">${out}</span>` : '';\n  };\n\n  return shell(html`\n    <section class=\"list-head\">\n      ${ornament(meFull, { size: 'xl', you: true })}\n    ",
+    `  <div>
+        <p class="kicker">The family</p>
         <h1 class="page-title">\${family.name}</h1>
         <p class="sub">\${plural(d.members.length, 'person', 'people')} on the nice list.</p>
-      </div>
-    </section>
-
-    <`,
-    'div class="fam-grid">\n      <section class="panel">\n        <h2 class="panel-title">${icons.share} Invite the family</h2>\n        <p class="panel-sub">Drop the code or link in the family group chat. A',
-    'nyone with it can join.</p>\n        <div class="code-ticket"><span class="code-label">Family code</span><span class="code">${family.code}</span></div>\n        <div class="btn-row">\n          <button c',
-    'lass="btn btn-red" data-action="copy-link">${icons.copy} Copy invite link</button>\n          ${navigator.share ? html`<button class="btn" data-action="share-link">${icons.share} Share</button>` : \'\'}\n',
-    '        </div>\n      </section>\n\n      <section class="panel">\n        <h2 class="panel-title">${icons.people} Who\u2019s in</h2>\n        <ul class="roster-list">\n          ${members.map((m) => html`<li cl',
-    'ass="roster-row">\n            ${ornament(m, { size: \'sm\' })}\n            <span class="roster-name">${m.name}</span>\n            ${m.id === me.id ? html`<span class="role role-pine">you</span>` : \'\'}\n ',
-    '           ${m.organizer ? html`<span class="role">organizer</span>` : \'\'}\n            ${m.managed ? html`<span class="role">no login</span>` : \'\'}\n            ${m.needsPin ? html`<span class="role">P',
-    "IN reset</span>` : ''}\n            ${rowActions(m)}\n          </li>`)}\n        </ul>\n        <details class=\"add-managed\">\n          <summary>Add someone who won\u2019t log in</summary>\n          <p class=",
-    '"sub">Little kids, grandparents, the dog. Anyone can edit their list, and everyone can see what\u2019s claimed for them.</p>\n          <form data-form="add-managed" autocomplete="off">\n            <label c',
-    'lass="field"><span>Name</span><input name="name" required maxlength="40" placeholder="Grandpa Joe"></label>\n            <fieldset class="field"><legend>Ornament</legend>${colorPicker()}</fieldset>\n   ',
-    '         <button class="btn btn-pine" type="submit">${icons.plus} Add to the family</button>\n          </form>\n        </details>\n      </section>\n\n      <section class="panel">\n        <h2 class="pan',
-    'el-title">${icons.star} You</h2>\n        <form data-form="profile" autocomplete="off">\n          <label class="field"><span>Your name</span><input name="name" required maxlength="40" value="${me.name}',
-    '"></label>\n          <fieldset class="field"><legend>Your ornament</legend>${colorPicker(me.color)}</fieldset>\n          <button class="btn btn-pine" type="submit">Save</button>\n        </form>\n      ',
-    '  <details>\n          <summary>Change my PIN</summary>\n          <form data-form="pin" autocomplete="off">\n            <label class="field"><span>Current PIN</span><input class="pin-input" name="curre',
-    'ntPin" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="8" required autocomplete="current-password"></label>\n            <label class="field"><span>New PIN</span><input cl',
-    'ass="pin-input" name="newPin" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="8" required autocomplete="new-password"></label>\n            <button class="btn btn-pine" ty',
-    'pe="submit">${icons.lock} Update PIN</button>\n          </form>\n        </details>\n        <button class="btn" data-action="logout">${icons.door} Sign out</button>\n      </section>\n\n      ${me.organiz',
-    'er ? html`<section class="panel">\n        <h2 class="panel-title">${icons.pencil} Organizer stuff</h2>\n        <p class="panel-sub">Organizers can rename the family, reset forgotten PINs, and remove p',
-    'eople.</p>\n        <form data-form="rename-family" autocomplete="off">\n          <label class="field"><span>Family name</span><input name="name" required maxlength="60" value="${family.name}"></label>',
-    `
+      <`,
+    '/div>\n    </section>\n\n    <div class="fam-grid">\n      <section class="panel">\n        <h2 class="panel-title">${icons.share} Invite the family</h2>\n        <p class="panel-sub">Drop the code or link ',
+    'in the family group chat. Anyone with it can join.</p>\n        <div class="code-ticket"><span class="code-label">Family code</span><span class="code">${family.code}</span></div>\n        <div class="bt',
+    'n-row">\n          <button class="btn btn-red" data-action="copy-link">${icons.copy} Copy invite link</button>\n          ${navigator.share ? html`<button class="btn" data-action="share-link">${icons.sh',
+    'are} Share</button>` : \'\'}\n        </div>\n      </section>\n\n      <section class="panel">\n        <h2 class="panel-title">${icons.people} Who\u2019s in</h2>\n        <ul class="roster-list">\n          ${mem',
+    'bers.map((m) => html`<li class="roster-row">\n            ${ornament(m, { size: \'sm\' })}\n            <span class="roster-name">${m.name}</span>\n            ${m.id === me.id ? html`<span class="role rol',
+    "e-pine\">you</span>` : ''}\n            ${m.organizer ? html`<span class=\"role\">organizer</span>` : ''}\n            ${m.managed ? html`<span class=\"role\">no login</span>` : ''}\n            ${m.needsPin ",
+    '? html`<span class="role">needs a PIN</span>` : \'\'}\n            ${rowActions(m)}\n          </li>`)}\n        </ul>\n        <details class="add-managed">\n          <summary>Add someone who won\u2019t log in<',
+    '/summary>\n          <p class="sub">Little kids, grandparents, the dog. Anyone can edit their list, and everyone can see what\u2019s claimed for them.</p>\n          <form data-form="add-managed" autocomplet',
+    'e="off">\n            <label class="field"><span>Name</span><input name="name" required maxlength="40" placeholder="Grandpa Joe"></label>\n            <fieldset class="field"><legend>Ornament</legend>${',
+    'colorPicker()}</fieldset>\n            <button class="btn btn-pine" type="submit">${icons.plus} Add to the family</button>\n          </form>\n        </details>\n      </section>\n\n      <section class="p',
+    'anel">\n        <h2 class="panel-title">${icons.star} You</h2>\n        <form data-form="profile" autocomplete="off">\n          <label class="field"><span>Your name</span><input name="name" required max',
+    'length="40" value="${me.name}"></label>\n          <fieldset class="field"><legend>Your ornament</legend>${colorPicker(me.color)}</fieldset>\n          <button class="btn btn-pine" type="submit">Save</b',
+    'utton>\n        </form>\n        <details>\n          <summary>Change my PIN</summary>\n          <form data-form="pin" autocomplete="off">\n            <label class="field"><span>Current PIN</span><input ',
+    'class="pin-input" name="currentPin" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="8" required autocomplete="current-password"></label>\n            <label class="field">',
+    '<span>New PIN</span><input class="pin-input" name="newPin" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="8" required autocomplete="new-password"></label>\n            <b',
+    'utton class="btn btn-pine" type="submit">${icons.lock} Update PIN</button>\n          </form>\n        </details>\n        <button class="btn" data-action="logout">${icons.door} Sign out</button>\n      <',
+    '/section>\n\n      ${me.organizer ? html`<section class="panel">\n        <h2 class="panel-title">${icons.pencil} Organizer stuff</h2>\n        <p class="panel-sub">Organizers can rename the family, reset',
+    ' forgotten PINs, and remove people.</p>\n        <form data-form="rename-family" autocomplete="off">\n          <label class="field"><span>Family name</span><input name="name" required maxlength="60" va',
+    `lue="\${family.name}"></label>
           <button class="btn btn-pine" type="submit">Rename</button>
         </form>
       </section>\` : ''}
@@ -970,70 +966,68 @@ function wishTag(it, d) {
 }
 
 function renderError(err) {
-  const inner = html\`<div class=`,
-    '"panel center" style="max-width:520px;margin:40px auto">\n    <h1 class="title">Uh oh, tangled lights</h1>\n    <p class="sub" style="margin:10px auto 18px">${err.message}</p>\n    <div class="btn-row" s',
-    `tyle="justify-content:center"><button class="btn btn-red" data-action="retry">Try again</button><a class="btn" href="#/">Workshop</a></div>
-  </div>\`;
-  return state.session ? shell(inner, '') : authL`,
-    "ayout(inner);\n}\n\n// ============================================================\n// Routing\n// ============================================================\n\nconst views = {\n  landing: { render: render",
-    "Landing },\n  start: { render: renderStart },\n  joinCode: { render: renderJoinCode },\n  join: {\n    load: ({ code }) => get(`/families/${encodeURIComponent(code)}`).catch((e) => ({ error: e.message }))",
-    ",\n    render: renderJoin,\n  },\n  workshop: { auth: true, load: () => get('/overview'), render: renderWorkshop },\n  member: { auth: true, load: ({ id }) => get(`/members/${encodeURIComponent(id)}`), re",
-    "nder: renderMember },\n  sleigh: { auth: true, load: () => get('/sleigh'), render: renderSleigh },\n  family: { auth: true, load: () => get('/overview'), render: renderFamily },\n};\n\nfunction parseRoute(",
-    "hash) {\n  const h = (hash || '').replace(/^#/, '') || '/';\n  const signedIn = !!state.session;\n  let m;\n  if (h === '/start') return { name: 'start', params: {} };\n  if (h === '/join') return { name: ",
-    "'joinCode', params: {} };\n  if ((m = h.match(/^\\/join\\/([^/]+)$/))) return { name: 'join', params: { code: decodeURIComponent(m[1]).toUpperCase() } };\n  if (h === '/me' && signedIn) return { name: 'me",
-    "mber', params: { id: state.session.me.id } };\n  if ((m = h.match(/^\\/m\\/([^/]+)$/))) return { name: 'member', params: { id: m[1] } };\n  if (h === '/sleigh') return { name: 'sleigh', params: {} };\n  if",
-    " (h === '/family') return { name: 'family', params: {} };\n  return { name: signedIn ? 'workshop' : 'landing', params: {} };\n}\n\nasync function navigate() {\n  const next = parseRoute(location.hash);\n  c",
-    "onst view = views[next.name];\n  if (view.auth && !state.session) {\n    location.hash = '#/';\n    return;\n  }\n  const changed = next.name !== state.route.name || JSON.stringify(next.params) !== JSON.st",
-    "ringify(state.route.params);\n  if (changed) {\n    state.editing = null;\n    state.adding = false;\n    if (next.name !== 'join' || next.params.code !== state.route.params?.code) state.join = { mode: 'p",
-    "ick', memberId: null };\n  }\n  state.route = next;\n  await load({ scroll: changed });\n}\n\nasync function load({ scroll = false } = {}) {\n  const route = state.route;\n  const view = views[route.name];\n  ",
-    "try {\n    const data = view.load ? await view.load(route.params) : null;\n    if (route !== state.route) return; // user moved on\n    accept(data);\n    paint();\n    if (scroll) window.scrollTo(0, 0);\n ",
-    " } catch (err) {\n    if (err.status === 401) {\n      state.session = null;\n      location.hash = '#/';\n      if (route.name === 'workshop') navigate();\n      return;\n    }\n    app.innerHTML = String(r",
-    "enderError(err));\n  }\n}\n\nfunction accept(data) {\n  state.data = data;\n  state.dataKey = JSON.stringify(data);\n  if (data?.me && data.family) state.session = { me: data.me, family: data.family, members",
-    ": data.members };\n  if (data?.members && state.session && state.route.name === 'sleigh') state.session.members = data.members;\n}\n\nfunction paint() {\n  const view = views[state.route.name];\n  app.inner",
-    "HTML = String(view.render(state.data, state.route.params));\n  document.title = titleFor();\n  const focus = app.querySelector('[data-autofocus], .tag-form input[name=title], .pin-input');\n  if (focus &",
-    "& (state.route.name === 'join' || state.adding || state.editing)) focus.focus({ preventScroll: state.route.name !== 'join' });\n  if (state.stamped) setTimeout(() => { state.stamped = null; }, 900);\n}\n",
-    "\nfunction titleFor() {\n  const r = state.route.name;\n  if (r === 'member' && state.data?.member) return state.data.shielded ? 'My list \xB7 Family Santa' : `${possessive(state.data.member.name)} list \xB7 F",
-    "amily Santa`;\n  return { sleigh: 'My sleigh \xB7 Family Santa', family: 'Family \xB7 Family Santa', workshop: 'Workshop \xB7 Family Santa' }[r] || 'Family Santa';\n}\n\n// Quiet background refresh so dibs show up",
-    " without reloading.\nfunction userIsBusy() {\n  const a = document.activeElement;\n  if (a && a.closest('#app form')) return true;\n  if (document.getElementById('dialog').open) return true;\n  return [...",
-    "app.querySelectorAll('form input:not([type=radio]):not([type=checkbox]), form textarea')].some((el) => el.value !== el.defaultValue);\n}\nasync function poll() {\n  if (document.visibilityState !== 'visi",
-    "ble' || !state.session) return;\n  const view = views[state.route.name];\n  if (!view.auth || !view.load || userIsBusy() || state.editing) return;\n  try {\n    const route = state.route;\n    const data =",
-    " await view.load(route.params);\n    if (route !== state.route || userIsBusy()) return;\n    if (JSON.stringify(data) !== state.dataKey) {\n      accept(data);\n      paint();\n    }\n  } catch { /* try aga",
-    "in next tick */ }\n}\n\n// ============================================================\n// Actions\n// ============================================================\n\nconst actions = {\n  async dibs({ id }, ",
-    "el) {\n    await post(`/items/${id}/dibs`);\n    state.stamped = id;\n    confetti(el);\n    toast('Dibs! It\u2019s yours. Nobody else can grab it now.');\n    await load();\n  },\n  async 'chip-in'({ id }) {\n   ",
-    " await post(`/claims/${id}/chip-in`);\n    toast('You\u2019re in! Splitting it.');\n    await load();\n  },\n  async status({ id, status }, el) {\n    await patch(`/claims/${id}`, { status });\n    if (status ==",
-    "= 'wrapped') { confetti(el); toast('Wrapped! Look at you go.'); }\n    await load();\n  },\n  async ack({ id }) {\n    await patch(`/claims/${id}`, { ack: true });\n    await load();\n  },\n  async undibs({ ",
-    "id }) {\n    const ok = await confirmDialog({ title: 'Let this one go?', message: 'It goes back up for grabs (or stays with whoever you were splitting it with).', ok: 'Un-dibs it', danger: true });\n   ",
-    " if (!ok) return;\n    await del(`/claims/${id}`);\n    toast('Released back into the wild.');\n    await load();\n  },\n  'open-add'() { state.adding = true; paint(); },\n  'close-add'() { state.adding = f",
-    "alse; paint(); },\n  'edit-wish'({ id }) { state.editing = id; state.adding = false; paint(); },\n  'cancel-edit'() { state.editing = null; paint(); },\n  async 'delete-wish'({ id }) {\n    const ok = awa",
-    "it confirmDialog({ title: 'Remove this wish?', message: 'It\u2019ll disappear from the list. If anyone already planned on it, they\u2019ll get a heads-up.', ok: 'Remove it', danger: true });\n    if (!ok) return",
-    ";\n    await del(`/items/${id}`);\n    toast('Poof. Gone.');\n    await load();\n  },\n  'pick-member'({ id }) { state.join = { mode: 'pin', memberId: id }; paint(); },\n  'join-new'() { state.join = { mode",
-    ": 'new', memberId: null }; paint(); },\n  'join-back'() { state.join = { mode: 'pick', memberId: null }; paint(); },\n  async 'copy-link'(_, el) {\n    const link = inviteLink();\n    try {\n      await na",
-    "vigator.clipboard.writeText(link);\n      toast('Invite link copied. Paste it in the group chat!');\n    } catch {\n      await confirmDialog({ title: 'Here\u2019s your invite link', message: link, ok: 'Done'",
-    ", cancel: 'Close' });\n    }\n    confetti(el);\n  },\n  async 'share-link'() {\n    const fam = state.session.family;\n    try {\n      await navigator.share({ title: 'Family Santa', text: `Join ${fam.name}",
-    " on Family Santa! Our code is ${fam.code}.`, url: inviteLink() });\n    } catch { /* cancelled */ }\n  },\n  async logout() {\n    await post('/logout');\n    state.session = null;\n    toast('Signed out. S",
-    "ee you by the fireplace.');\n    goto('#/');\n  },\n  async 'reset-pin'({ id }) {\n    const m = memberMap(state.data.members)[id];\n    const ok = await confirmDialog({ title: `Reset ${possessive(m.name)}",
-    " PIN?`, message: `They\u2019ll be signed out and can pick a new PIN next time they sign in. Let ${m.name} know right away!`, ok: 'Reset it' });\n    if (!ok) return;\n    await post(`/members/${id}/reset-pin",
-    "`);\n    toast(`Done. Tell ${m.name} to sign in and pick a new PIN.`);\n    await load();\n  },\n  async 'toggle-org'({ id, value }) {\n    await post(`/members/${id}/organizer`, { value: !!value });\n    a",
-    "wait load();\n  },\n  async 'remove-member'({ id }) {\n    const m = memberMap(state.data.members)[id];\n    const ok = await confirmDialog({ title: `Remove ${m.name}?`, message: 'Their list and any gifts",
-    " planned for them will be deleted. This can\u2019t be undone.', ok: 'Remove', danger: true });\n    if (!ok) return;\n    await del(`/members/${id}`);\n    toast(`${m.name} has left the workshop.`);\n    await",
-    " load();\n  },\n  retry() { load(); },\n};\n\nconst changes = {\n  'toggle-taken'(el) { state.hideTaken = el.checked; paint(); },\n};\n\nconst forms = {\n  async create(v) {\n    const s = await post('/families'",
-    ", v);\n    signedIn(s, `Workshop open! Your family code is ${s.family.code}.`);\n  },\n  async 'join-code'({ code }) {\n    goto(`#/join/${encodeURIComponent(code.trim().toUpperCase())}`);\n  },\n  async lo",
-    "gin({ pin }) {\n    const s = await post(`/families/${encodeURIComponent(state.route.params.code)}/login`, { memberId: state.join.memberId, pin });\n    signedIn(s, `Welcome back, ${s.me.name}!`);\n  },\n",
-    "  async join(v) {\n    const s = await post(`/families/${encodeURIComponent(state.route.params.code)}/join`, v);\n    signedIn(s, `Welcome to the family, ${s.me.name}! Start your list.`);\n  },\n  async '",
-    "add-wish'(v, form) {\n    await post(`/members/${form.dataset.id}/items`, v);\n    toast('Added! Keep \u2019em coming.');\n    state.adding = true;\n    await load();\n  },\n  async 'edit-wish'(v, form) {\n    aw",
-    "ait patch(`/items/${form.dataset.id}`, v);\n    state.editing = null;\n    toast('Saved.');\n    await load();\n  },\n  async surprise(v, form) {\n    await post(`/members/${form.dataset.id}/surprises`, v);",
-    "\n    toast('Logged. Your secret\u2019s safe.');\n    await load();\n  },\n  async 'add-managed'(v) {\n    const m = await post('/members', v);\n    toast(`${m.name} is in! Anyone can fill in their list.`);\n    ",
-    "await load();\n  },\n  async profile(v) {\n    await patch(`/members/${state.session.me.id}`, v);\n    toast('Looking festive.');\n    await load();\n  },\n  async pin(v, form) {\n    await post('/me/pin', v)",
-    ";\n    form.reset();\n    toast('PIN updated.');\n  },\n  async 'rename-family'(v) {\n    await patch('/family', v);\n    toast('Renamed!');\n    await load();\n  },\n};\n\nfunction signedIn(s, message) {\n  stat",
-    "e.session = s;\n  remember(s.family);\n  toast(message);\n  goto('#/');\n}\n\nfunction inviteLink() {\n  return `${location.origin}/#/join/${encodeURIComponent(state.session.family.code)}`;\n}\n\nasync function",
-    " busy(el, fn) {\n  const btn = el?.matches?.('button') ? el : el?.querySelector?.('[type=submit]');\n  if (btn) btn.disabled = true;\n  try {\n    await fn();\n  } catch (err) {\n    toast(err.message || 'S",
-    "omething went sideways.', 'error');\n    if (err.status === 409) load();\n    if (err.status === 401 && state.session) { state.session = null; goto('#/'); }\n  } finally {\n    if (btn && btn.isConnected)",
-    " btn.disabled = false;\n  }\n}\n\ndocument.addEventListener('click', (e) => {\n  const el = e.target.closest('[data-action]');\n  if (!el || !actions[el.dataset.action]) return;\n  e.preventDefault();\n  busy",
-    "(el, () => actions[el.dataset.action](el.dataset, el));\n});\n\ndocument.addEventListener('change', (e) => {\n  const el = e.target.closest('[data-change]');\n  if (el && changes[el.dataset.change]) change",
-    "s[el.dataset.change](el);\n});\n\ndocument.addEventListener('submit', (e) => {\n  const form = e.target.closest('form[data-form]');\n  if (!form || !forms[form.dataset.form]) return;\n  e.preventDefault();\n",
-    "  const values = Object.fromEntries(new FormData(form));\n  busy(form, () => forms[form.dataset.form](values, form));\n});\n\nwindow.addEventListener('hashchange', navigate);\ndocument.addEventListener('vi",
-    "sibilitychange', () => document.visibilityState === 'visible' && poll());\n\n(async function boot() {\n  try {\n    const s = await get('/session');\n    state.session = s.me ? s : null;\n  } catch {\n    st",
-    "ate.session = null;\n  }\n  await navigate();\n  setInterval(poll, 15000);\n})();\n"
+  c`,
+    'onst inner = html`<div class="panel center" style="max-width:520px;margin:40px auto">\n    <h1 class="title">Uh oh, tangled lights</h1>\n    <p class="sub" style="margin:10px auto 18px">${err.message}</',
+    'p>\n    <div class="btn-row" style="justify-content:center"><button class="btn btn-red" data-action="retry">Try again</button><a class="btn" href="#/">Workshop</a></div>\n  </div>`;\n  return state.sessi',
+    "on ? shell(inner, '') : authLayout(inner);\n}\n\n// ============================================================\n// Routing\n// ============================================================\n\nconst views = ",
+    "{\n  landing: { render: renderLanding },\n  start: { render: renderStart },\n  joinCode: { render: renderJoinCode },\n  join: {\n    load: ({ code }) => get(`/families/${encodeURIComponent(code)}`).catch((",
+    "e) => ({ error: e.message })),\n    render: renderJoin,\n  },\n  workshop: { auth: true, load: () => get('/overview'), render: renderWorkshop },\n  member: { auth: true, load: ({ id }) => get(`/members/${",
+    "encodeURIComponent(id)}`), render: renderMember },\n  sleigh: { auth: true, load: () => get('/sleigh'), render: renderSleigh },\n  family: { auth: true, load: () => get('/overview'), render: renderFamil",
+    "y },\n};\n\nfunction parseRoute(hash) {\n  const h = (hash || '').replace(/^#/, '') || '/';\n  const signedIn = !!state.session;\n  let m;\n  if (h === '/start') return { name: 'start', params: {} };\n  if (h",
+    " === '/join') return { name: 'joinCode', params: {} };\n  if ((m = h.match(/^\\/join\\/([^/]+)$/))) return { name: 'join', params: { code: decodeURIComponent(m[1]).toUpperCase() } };\n  if (h === '/me' &&",
+    " signedIn) return { name: 'member', params: { id: state.session.me.id } };\n  if ((m = h.match(/^\\/m\\/([^/]+)$/))) return { name: 'member', params: { id: m[1] } };\n  if (h === '/sleigh') return { name:",
+    " 'sleigh', params: {} };\n  if (h === '/family') return { name: 'family', params: {} };\n  return { name: signedIn ? 'workshop' : 'landing', params: {} };\n}\n\nasync function navigate() {\n  const next = p",
+    "arseRoute(location.hash);\n  const view = views[next.name];\n  if (view.auth && !state.session) {\n    location.hash = '#/';\n    return;\n  }\n  const changed = next.name !== state.route.name || JSON.strin",
+    "gify(next.params) !== JSON.stringify(state.route.params);\n  if (changed) {\n    state.editing = null;\n    state.adding = false;\n    if (next.name !== 'join' || next.params.code !== state.route.params?.",
+    "code) state.join = { mode: 'pick', memberId: null };\n  }\n  state.route = next;\n  await load({ scroll: changed });\n}\n\nasync function load({ scroll = false } = {}) {\n  const route = state.route;\n  const",
+    " view = views[route.name];\n  try {\n    const data = view.load ? await view.load(route.params) : null;\n    if (route !== state.route) return; // user moved on\n    accept(data);\n    paint();\n    if (scr",
+    "oll) window.scrollTo(0, 0);\n  } catch (err) {\n    if (err.status === 401) {\n      state.session = null;\n      location.hash = '#/';\n      if (route.name === 'workshop') navigate();\n      return;\n    }",
+    "\n    app.innerHTML = String(renderError(err));\n  }\n}\n\nfunction accept(data) {\n  state.data = data;\n  state.dataKey = JSON.stringify(data);\n  if (data?.me && data.family) state.session = { me: data.me,",
+    " family: data.family, members: data.members };\n  if (data?.members && state.session && state.route.name === 'sleigh') state.session.members = data.members;\n}\n\nfunction paint() {\n  const view = views[s",
+    "tate.route.name];\n  app.innerHTML = String(view.render(state.data, state.route.params));\n  document.title = titleFor();\n  const focus = app.querySelector('[data-autofocus], .tag-form input[name=title]",
+    ", .pin-input');\n  if (focus && (state.route.name === 'join' || state.adding || state.editing)) focus.focus({ preventScroll: state.route.name !== 'join' });\n  if (state.stamped) setTimeout(() => { stat",
+    "e.stamped = null; }, 900);\n}\n\nfunction titleFor() {\n  const r = state.route.name;\n  if (r === 'member' && state.data?.member) return state.data.shielded ? 'My list \xB7 Family Santa' : `${possessive(stat",
+    "e.data.member.name)} list \xB7 Family Santa`;\n  return { sleigh: 'My sleigh \xB7 Family Santa', family: 'Family \xB7 Family Santa', workshop: 'Workshop \xB7 Family Santa' }[r] || 'Family Santa';\n}\n\n// Quiet backg",
+    "round refresh so dibs show up without reloading.\nfunction userIsBusy() {\n  const a = document.activeElement;\n  if (a && a.closest('#app form')) return true;\n  if (document.getElementById('dialog').ope",
+    "n) return true;\n  return [...app.querySelectorAll('form input:not([type=radio]):not([type=checkbox]), form textarea')].some((el) => el.value !== el.defaultValue);\n}\nasync function poll() {\n  if (docum",
+    "ent.visibilityState !== 'visible' || !state.session) return;\n  const view = views[state.route.name];\n  if (!view.auth || !view.load || userIsBusy() || state.editing) return;\n  try {\n    const route = ",
+    "state.route;\n    const data = await view.load(route.params);\n    if (route !== state.route || userIsBusy()) return;\n    if (JSON.stringify(data) !== state.dataKey) {\n      accept(data);\n      paint();",
+    "\n    }\n  } catch { /* try again next tick */ }\n}\n\n// ============================================================\n// Actions\n// ============================================================\n\nconst acti",
+    "ons = {\n  async dibs({ id }, el) {\n    await post(`/items/${id}/dibs`);\n    state.stamped = id;\n    confetti(el);\n    toast('Dibs! It\u2019s yours. Nobody else can grab it now.');\n    await load();\n  },\n  ",
+    "async 'chip-in'({ id }) {\n    await post(`/claims/${id}/chip-in`);\n    toast('You\u2019re in! Splitting it.');\n    await load();\n  },\n  async status({ id, status }, el) {\n    await patch(`/claims/${id}`, {",
+    " status });\n    if (status === 'wrapped') { confetti(el); toast('Wrapped! Look at you go.'); }\n    await load();\n  },\n  async ack({ id }) {\n    await patch(`/claims/${id}`, { ack: true });\n    await l",
+    "oad();\n  },\n  async undibs({ id }) {\n    const ok = await confirmDialog({ title: 'Let this one go?', message: 'It goes back up for grabs (or stays with whoever you were splitting it with).', ok: 'Un-d",
+    "ibs it', danger: true });\n    if (!ok) return;\n    await del(`/claims/${id}`);\n    toast('Released back into the wild.');\n    await load();\n  },\n  'open-add'() { state.adding = true; paint(); },\n  'cl",
+    "ose-add'() { state.adding = false; paint(); },\n  'edit-wish'({ id }) { state.editing = id; state.adding = false; paint(); },\n  'cancel-edit'() { state.editing = null; paint(); },\n  async 'delete-wish'",
+    "({ id }) {\n    const ok = await confirmDialog({ title: 'Remove this wish?', message: 'It\u2019ll disappear from the list. If anyone already planned on it, they\u2019ll get a heads-up.', ok: 'Remove it', danger:",
+    " true });\n    if (!ok) return;\n    await del(`/items/${id}`);\n    toast('Poof. Gone.');\n    await load();\n  },\n  'pick-member'({ id }) { state.join = { mode: 'pin', memberId: id }; paint(); },\n  'join",
+    "-new'() { state.join = { mode: 'new', memberId: null }; paint(); },\n  'join-back'() { state.join = { mode: 'pick', memberId: null }; paint(); },\n  async 'copy-link'(_, el) {\n    const link = inviteLin",
+    "k();\n    try {\n      await navigator.clipboard.writeText(link);\n      toast('Invite link copied. Paste it in the group chat!');\n    } catch {\n      await confirmDialog({ title: 'Here\u2019s your invite lin",
+    "k', message: link, ok: 'Done', cancel: 'Close' });\n    }\n    confetti(el);\n  },\n  async 'share-link'() {\n    const fam = state.session.family;\n    try {\n      await navigator.share({ title: 'Family Sa",
+    "nta', text: `Join ${fam.name} on Family Santa! Our code is ${fam.code}.`, url: inviteLink() });\n    } catch { /* cancelled */ }\n  },\n  async logout() {\n    await post('/logout');\n    state.session = n",
+    "ull;\n    toast('Signed out. See you by the fireplace.');\n    goto('#/');\n  },\n  async 'reset-pin'({ id }) {\n    const m = memberMap(state.data.members)[id];\n    const pin = await askPin({\n      title:",
+    " `Set a new PIN for ${m.name}`,\n      message: `They\u2019ll be signed out. Tell ${m.name} this PIN so they can sign in. They can change it after that.`,\n    });\n    if (!pin) return;\n    await post(`/memb",
+    "ers/${id}/reset-pin`, { pin });\n    toast(`Done. Tell ${m.name} the PIN you just chose.`);\n    await load();\n  },\n  async 'toggle-org'({ id, value }) {\n    await post(`/members/${id}/organizer`, { val",
+    "ue: !!value });\n    await load();\n  },\n  async 'remove-member'({ id }) {\n    const m = memberMap(state.data.members)[id];\n    const ok = await confirmDialog({ title: `Remove ${m.name}?`, message: 'The",
+    "ir list and any gifts planned for them will be deleted. This can\u2019t be undone.', ok: 'Remove', danger: true });\n    if (!ok) return;\n    await del(`/members/${id}`);\n    toast(`${m.name} has left the w",
+    "orkshop.`);\n    await load();\n  },\n  retry() { load(); },\n};\n\nconst changes = {\n  'toggle-taken'(el) { state.hideTaken = el.checked; paint(); },\n};\n\nconst forms = {\n  async create(v) {\n    const s = a",
+    "wait post('/families', v);\n    signedIn(s, `Workshop open! Your family code is ${s.family.code}.`);\n  },\n  async 'join-code'({ code }) {\n    goto(`#/join/${encodeURIComponent(code.trim().toUpperCase()",
+    ")}`);\n  },\n  async login({ pin }) {\n    const s = await post(`/families/${encodeURIComponent(state.route.params.code)}/login`, { memberId: state.join.memberId, pin });\n    signedIn(s, `Welcome back, $",
+    "{s.me.name}!`);\n  },\n  async join(v) {\n    const s = await post(`/families/${encodeURIComponent(state.route.params.code)}/join`, v);\n    signedIn(s, `Welcome to the family, ${s.me.name}! Start your li",
+    "st.`);\n  },\n  async 'add-wish'(v, form) {\n    await post(`/members/${form.dataset.id}/items`, v);\n    toast('Added! Keep \u2019em coming.');\n    state.adding = true;\n    await load();\n  },\n  async 'edit-wi",
+    "sh'(v, form) {\n    await patch(`/items/${form.dataset.id}`, v);\n    state.editing = null;\n    toast('Saved.');\n    await load();\n  },\n  async surprise(v, form) {\n    await post(`/members/${form.datase",
+    "t.id}/surprises`, v);\n    toast('Logged. Your secret\u2019s safe.');\n    await load();\n  },\n  async 'add-managed'(v) {\n    const m = await post('/members', v);\n    toast(`${m.name} is in! Anyone can fill i",
+    "n their list.`);\n    await load();\n  },\n  async profile(v) {\n    await patch(`/members/${state.session.me.id}`, v);\n    toast('Looking festive.');\n    await load();\n  },\n  async pin(v, form) {\n    awa",
+    "it post('/me/pin', v);\n    form.reset();\n    toast('PIN updated.');\n  },\n  async 'rename-family'(v) {\n    await patch('/family', v);\n    toast('Renamed!');\n    await load();\n  },\n};\n\nfunction signedIn",
+    "(s, message) {\n  state.session = s;\n  remember(s.family);\n  toast(message);\n  goto('#/');\n}\n\nfunction inviteLink() {\n  return `${location.origin}/#/join/${encodeURIComponent(state.session.family.code)",
+    "}`;\n}\n\nasync function busy(el, fn) {\n  const btn = el?.matches?.('button') ? el : el?.querySelector?.('[type=submit]');\n  if (btn) btn.disabled = true;\n  try {\n    await fn();\n  } catch (err) {\n    to",
+    "ast(err.message || 'Something went sideways.', 'error');\n    if (err.status === 409) load();\n    if (err.status === 401 && state.session) { state.session = null; goto('#/'); }\n  } finally {\n    if (bt",
+    "n && btn.isConnected) btn.disabled = false;\n  }\n}\n\ndocument.addEventListener('click', (e) => {\n  const el = e.target.closest('[data-action]');\n  if (!el || !actions[el.dataset.action]) return;\n  e.pre",
+    "ventDefault();\n  busy(el, () => actions[el.dataset.action](el.dataset, el));\n});\n\ndocument.addEventListener('change', (e) => {\n  const el = e.target.closest('[data-change]');\n  if (el && changes[el.da",
+    "taset.change]) changes[el.dataset.change](el);\n});\n\ndocument.addEventListener('submit', (e) => {\n  const form = e.target.closest('form[data-form]');\n  if (!form || !forms[form.dataset.form]) return;\n ",
+    " e.preventDefault();\n  const values = Object.fromEntries(new FormData(form));\n  busy(form, () => forms[form.dataset.form](values, form));\n});\n\nwindow.addEventListener('hashchange', navigate);\ndocument",
+    ".addEventListener('visibilitychange', () => document.visibilityState === 'visible' && poll());\n\n(async function boot() {\n  try {\n    const s = await get('/session');\n    state.session = s.me ? s : nul",
+    "l;\n  } catch {\n    state.session = null;\n  }\n  await navigate();\n  setInterval(poll, 15000);\n})();\n"
   ].join(""),
   "/js/ui.js": [
     "// Small rendering helpers. Everything user-typed goes through `html` which\n// escapes interpolated values unless they were produced by `html`/`raw`.\n\nconst ESC = { '&': '&amp;', '<': '&lt;', '>': '&g",
@@ -1106,14 +1100,36 @@ const I = (d, extra = '') =>
     ";\n    const dx = Math.cos(angle) * dist;\n    const dy = Math.sin(angle) * dist - 40;\n    const spin = (Math.random() * 2 - 1) * 540;\n    p.animate(\n      [\n        { transform: 'translate(-50%,-50%) r",
     "otate(0deg) scale(1)', opacity: 1 },\n        { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) rotate(${spin / 2}deg) scale(1)`, opacity: 1, offset: 0.55 },\n        { transform: `tra",
     "nslate(calc(-50% + ${dx * 1.2}px), calc(-50% + ${dy + 120}px)) rotate(${spin}deg) scale(.6)`, opacity: 0 },\n      ],\n      { duration: 1100 + Math.random() * 500, easing: 'cubic-bezier(.2,.7,.3,1)' },",
-    "\n    ).onfinish = () => p.remove();\n  }\n}\n\n// ---------- dialog (confirm) ----------\n\nexport function confirmDialog({ title, message, ok = 'Yes', cancel = 'Never mind', danger = false }) {\n  const dlg",
-    ' = document.getElementById(\'dialog\');\n  dlg.innerHTML = String(html`<form method="dialog" class="dlg">\n      <h2 class="dlg-title">${title}</h2>\n      ${message ? html`<p>${message}</p>` : \'\'}\n      <',
-    `div class="dlg-actions">
-        <button class="btn" value="cancel">\${cancel}</button>
-        <button class="btn \${danger ? 'btn-red' : 'btn-pine'}" value="ok" autofocus>\${ok}</button>
+    "\n    ).onfinish = () => p.remove();\n  }\n}\n\n// ---------- dialog (confirm) ----------\n\nexport function askPin({ title, message, ok = 'Set this PIN', cancel = 'Never mind' }) {\n  const dlg = document.ge",
+    'tElementById(\'dialog\');\n  dlg.innerHTML = String(html`<form method="dialog" class="dlg">\n      <h2 class="dlg-title">${title}</h2>\n      ${message ? html`<p>${message}</p>` : \'\'}\n      <label class="f',
+    'ield"><span>Temporary PIN <small>4 to 8 numbers. Tell them this PIN.</small></span>\n        <input class="pin-input" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxle',
+    'ngth="8" autocomplete="new-password" required autofocus>\n      </label>\n      <div class="dlg-actions">\n        <button class="btn" value="cancel" formnovalidate>${cancel}</button>\n        <button cla',
+    `ss="btn btn-pine" value="ok">\${ok}</button>
       </div>
- `,
-    "   </form>`);\n  return new Promise((resolve) => {\n    dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok'), { once: true });\n    dlg.showModal();\n  });\n}\n"
+    </form>\`);
+  return new Promise((resolve) => {
+    dlg.addEventListener('close', () => {
+      if (dlg.returnValue !== 'ok') return resolve`,
+    `(null);
+      resolve(dlg.querySelector('input[name="pin"]')?.value || '');
+    }, { once: true });
+    dlg.showModal();
+    dlg.querySelector('input[name="pin"]')?.focus();
+  });
+}
+
+export function c`,
+    `onfirmDialog({ title, message, ok = 'Yes', cancel = 'Never mind', danger = false }) {
+  const dlg = document.getElementById('dialog');
+  dlg.innerHTML = String(html\`<form method="dialog" class="dlg">
+`,
+    '      <h2 class="dlg-title">${title}</h2>\n      ${message ? html`<p>${message}</p>` : \'\'}\n      <div class="dlg-actions">\n        <button class="btn" value="cancel">${cancel}</button>\n        <button ',
+    `class="btn \${danger ? 'btn-red' : 'btn-pine'}" value="ok" autofocus>\${ok}</button>
+      </div>
+    </form>\`);
+  return new Promise((resolve) => {
+    dlg.addEventListener('close', () => resolve(dlg.r`,
+    "eturnValue === 'ok'), { once: true });\n    dlg.showModal();\n  });\n}\n"
   ].join(""),
   "/manifest.webmanifest": [
     '{\n  "name": "Family Santa",\n  "short_name": "Family Santa",\n  "description": "The family Christmas wish list that keeps a secret.",\n  "start_url": "/",\n  "display": "standalone",\n  "background_color":',
@@ -1508,17 +1524,14 @@ function createApp({ store: store2, secureCookies, limits: limits2 } = {}) {
       if (!m || m.familyId !== fam.id || m.managed) throw notFound("Couldn't find you in this family.");
       const pin = cleanPin(body.pin);
       if (!m.pinHash) {
-        const { salt, hash } = hashPin(pin);
-        m.pinSalt = salt;
-        m.pinHash = hash;
-      } else {
-        await checkLock(m.id);
-        if (!verifyPin(pin, m.pinSalt, m.pinHash)) {
-          await recordFail(m.id);
-          throw new HttpError(401, "That PIN didn't work. Nice try, though.");
-        }
-        await guard.clearPin(m.id);
+        throw new HttpError(401, "Ask an organizer to set a PIN for you.");
       }
+      await checkLock(m.id);
+      if (!verifyPin(pin, m.pinSalt, m.pinHash)) {
+        await recordFail(m.id);
+        throw new HttpError(401, "That PIN didn't work. Nice try, though.");
+      }
+      await guard.clearPin(m.id);
       return { body: bootstrap(m), headers: startSession(req, m) };
     },
     { auth: false }
@@ -1747,13 +1760,15 @@ function createApp({ store: store2, secureCookies, limits: limits2 } = {}) {
     delete db.members[m.id];
     return { body: { ok: true } };
   });
-  route("POST", "/api/members/:id/reset-pin", async ({ viewer, params }) => {
+  route("POST", "/api/members/:id/reset-pin", async ({ viewer, params, body }) => {
     if (!isOrganizer(viewer)) throw forbidden("Only organizers can reset PINs.");
     const m = memberInFamily(params.id, viewer);
     if (m.managed) throw bad("They don't log in, so there's no PIN to reset.");
     if (m.id === viewer.id) throw bad("Change your own PIN in your profile instead.");
-    m.pinHash = null;
-    m.pinSalt = null;
+    const pin = cleanPin(body.pin, "Temporary PIN");
+    const { salt, hash } = hashPin(pin);
+    m.pinSalt = salt;
+    m.pinHash = hash;
     dropSessionsFor(m.id);
     await guard.clearPin(m.id);
     return { body: memberOut(m) };
