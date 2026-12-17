@@ -1,6 +1,7 @@
 import http from 'node:http';
 import { createStore } from './lib/store.js';
 import { createApp } from './lib/app.js';
+import { createLimits } from './lib/limits.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -42,7 +43,8 @@ try {
   process.exit(1);
 }
 
-const server = http.createServer(createApp({ store }));
+const limits = createLimits({ upstashUrl, upstashToken });
+const server = http.createServer(createApp({ store, limits }));
 server.listen(PORT, HOST, () => {
   console.log(`Family Santa is open for business at http://localhost:${PORT}`);
   console.log(`Storage: ${store.kind}`);

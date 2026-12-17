@@ -234,9 +234,9 @@ function renderStart() {
 function renderJoinCode() {
   return authLayout(html`<div class="paper-card">
     <h1 class="title">Got a code?</h1>
-    <p class="sub">Whoever set up your family has a code that looks like <b>JINGLE-4821</b>.</p>
+    <p class="sub">Whoever set up your family has a code that looks like <b>JINGLE-7K3M9Q</b>. Older codes still work.</p>
     <form data-form="join-code" autocomplete="off">
-      <label class="field"><span>Family code</span><input name="code" required maxlength="20" placeholder="JINGLE-4821" autocapitalize="characters" spellcheck="false" style="font-family:var(--mono);font-weight:700;letter-spacing:.08em;text-transform:uppercase"></label>
+      <label class="field"><span>Family code</span><input name="code" required maxlength="24" placeholder="JINGLE-7K3M9Q" autocapitalize="characters" spellcheck="false" style="font-family:var(--mono);font-weight:700;letter-spacing:.08em;text-transform:uppercase"></label>
       <button class="btn btn-red btn-lg" type="submit">Find my family</button>
     </form>
   </div>`);

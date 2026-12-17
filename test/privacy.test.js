@@ -41,7 +41,7 @@ test('mom starts a family, ray and kim join with the code', async () => {
   assert.equal(created.status, 201);
   code = created.body.family.code;
   momId = created.body.me.id;
-  assert.match(code, /^[A-Z]+-\d{4}$/);
+  assert.match(code, /^[A-Z]+-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/);
 
   const lookup = await ray('GET', `/api/families/${code.toLowerCase()}`);
   assert.equal(lookup.status, 200);
