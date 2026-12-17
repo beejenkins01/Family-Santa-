@@ -270,6 +270,39 @@ test('the home page loads when the public folder is not on disk', async () => {
   }
 });
 
+test('a published app still opens when Upstash rejects the token', async () => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'family-santa-'));
+  const fake = http.createServer((req, res) => {
+    res.writeHead(401, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: 'WRONGPASS invalid token' }));
+  });
+  await new Promise((r) => fake.listen(0, '127.0.0.1', r));
+  const port = await freePort();
+  const running = spawnServer({
+    PORT: String(port),
+    HOST: '127.0.0.1',
+    DATA_DIR: dataDir,
+    RENDER: '',
+    CURSOR_APP_ID: 'app_test',
+    UPSTASH_REDIS_REST_URL: `http://127.0.0.1:${fake.address().port}`,
+    UPSTASH_REDIS_REST_TOKEN: 'not-a-real-token',
+  });
+  try {
+    await started(running.child, running.output);
+    assert.match(running.output(), /Storage: memory/);
+    const home = await fetch(`http://127.0.0.1:${port}/`);
+    assert.equal(home.status, 200);
+    assert.match(await home.text(), /Family Santa/);
+    const session = await fetch(`http://127.0.0.1:${port}/api/session`);
+    assert.equal(session.status, 200);
+    assert.deepEqual(await session.json(), { me: null });
+  } finally {
+    running.child.kill('SIGKILL');
+    fake.close();
+    await fs.rm(dataDir, { recursive: true, force: true });
+  }
+});
+
 test('wrong Upstash credentials exit before listening and do not write a file', async () => {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'family-santa-'));
   const fake = http.createServer((req, res) => {
@@ -283,6 +316,7 @@ test('wrong Upstash credentials exit before listening and do not write a file', 
       PORT: '3998',
       DATA_DIR: dataDir,
       RENDER: '',
+      CURSOR_APP_ID: '',
       UPSTASH_REDIS_REST_URL: url,
       UPSTASH_REDIS_REST_TOKEN: 'not-a-real-token',
     });

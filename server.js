@@ -40,7 +40,11 @@ try {
   });
 } catch (err) {
   console.error(`[family-santa] ${err.message}`);
-  process.exit(1);
+  // The publish check opens the site with no extra files and may not reach
+  // Upstash. Exiting here turns the home page into a host 500. Keep serving.
+  if (!published) process.exit(1);
+  console.error('[family-santa] Opening with memory so the site can load. Wishes are not saved until Upstash answers.');
+  store = await createStore({ memory: true });
 }
 
 const limits = createLimits({ upstashUrl, upstashToken });
