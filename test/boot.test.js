@@ -39,7 +39,7 @@ function started(child, output) {
   return new Promise((resolve, reject) => {
     let settled = false;
     const succeed = () => {
-      if (settled || !output().includes('Family Santa is open')) return;
+      if (settled || !output().includes('Family Santa is open') || !output().includes('Storage:')) return;
       settled = true;
       clearTimeout(timer);
       resolve();
@@ -111,6 +111,7 @@ test('file fallback serves the workshop and keeps it across a restart', async ()
     UPSTASH_REDIS_REST_URL: '',
     UPSTASH_REDIS_REST_TOKEN: '',
     RENDER: '',
+    CURSOR_APP_ID: '',
   };
   const base = `http://127.0.0.1:${port}`;
 
@@ -175,6 +176,33 @@ test('file fallback serves the workshop and keeps it across a restart', async ()
     assert.equal('claim' in list.body.items[0], false);
   } finally {
     second.child.kill('SIGKILL');
+    await fs.rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('a published app without Upstash stays up in memory', async () => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'family-santa-'));
+  const port = await freePort();
+  const running = spawnServer({
+    PORT: String(port),
+    HOST: '127.0.0.1',
+    DATA_DIR: dataDir,
+    RENDER: '',
+    UPSTASH_REDIS_REST_URL: '',
+    UPSTASH_REDIS_REST_TOKEN: '',
+    CURSOR_APP_ID: 'app_test',
+  });
+  try {
+    await started(running.child, running.output);
+    assert.match(running.output(), /Storage: memory/);
+    assert.match(running.output(), /UPSTASH_REDIS_REST_URL/);
+    assert.match(running.output(), /UPSTASH_REDIS_REST_TOKEN/);
+    const res = await fetch(`http://127.0.0.1:${port}/api/session`);
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { me: null });
+    assert.deepEqual(await fs.readdir(dataDir), []);
+  } finally {
+    running.child.kill('SIGKILL');
     await fs.rm(dataDir, { recursive: true, force: true });
   }
 });
